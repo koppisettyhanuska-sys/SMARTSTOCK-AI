@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SmartStock AI — Predictive Inventory Intelligence &amp; Demand Optimization</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js" defer></script>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Mobile backdrop -->
+    <div id="sidebarBackdrop" class="sidebar-backdrop"></div>
+
+    <!-- Dark Navy Sidebar -->
+    <aside id="sidebar" class="sidebar" aria-label="Main navigation">
+      <div class="sidebar-brand">
+        <div class="brand-logo" id="brandLogoIcon"></div>
+        <div class="brand-info">
+          <span class="brand-name">SmartStock <span class="brand-ai">AI</span></span>
+          <span class="brand-tagline">Inventory Intelligence</span>
+        </div>
+        <button id="sidebarCloseBtn" class="icon-btn sidebar-close" aria-label="Close sidebar"></button>
+      </div>
+
+      <nav id="sidebarNav" class="sidebar-nav">
+        <!-- Populated dynamically by js/app.js -->
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="ai-status-card">
+          <div class="ai-status-top">
+            <span class="pulse-dot"></span>
+            <span class="ai-status-title">AI Engine Active</span>
+          </div>
+          <p class="ai-status-desc">Ensemble Forecast · 94.2% acc. · Multi-Constraint Solver Ready</p>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="main-wrap">
+      <!-- Sticky Topbar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="mobileMenuBtn" class="icon-btn mobile-menu-btn" aria-label="Open menu"></button>
+          <div class="page-heading-wrap">
+            <h1 id="topbarTitle" class="topbar-title">Dashboard</h1>
+            <span id="topbarSubtitle" class="topbar-subtitle">SmartStock AI · Real-time Predictive Inventory Overview</span>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="global-search-wrap">
+            <span class="search-icon" id="globalSearchIcon"></span>
+            <input type="text" id="globalSearchInput" placeholder="Search SKU, product, supplier…" autocomplete="off" />
+            <div id="globalSearchResults" class="search-dropdown hidden"></div>
+          </div>
+
+          <button id="quickOptimizeBtn" class="btn btn-primary btn-sm hide-xs">
+            <span class="btn-icon" id="quickOptIcon"></span>
+            <span>Run AI Optimize</span>
+          </button>
+
+          <div class="notif-wrap">
+            <button id="notifBtn" class="icon-btn notif-btn" aria-label="Notifications">
+              <span id="notifIcon"></span>
+              <span id="notifBadge" class="notif-badge">0</span>
+            </button>
+            <div id="notifPopover" class="notif-popover hidden">
+              <div class="notif-header">
+                <span>SmartStock Alerts</span>
+                <button id="markAllReadBtn" class="link-btn">Mark all read</button>
+              </div>
+              <div id="notifList" class="notif-list"></div>
+            </div>
+          </div>
+
+          <div class="user-chip">
+            <div class="avatar">AP</div>
+            <div class="user-meta hide-sm">
+              <span class="user-name" id="userNameLabel">Arjun Patel</span>
+              <span class="user-role">Supply Chain Lead</span>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Dynamic Route Content -->
+      <main id="viewContainer" class="view-container" tabindex="-1"></main>
+
+      <footer class="app-footer">
+        <span>SmartStock AI · Predictive Inventory Intelligence &amp; Multi-Constraint Demand Optimization</span>
+        <span id="footerMeta">Hackathon Edition · All calculations live in browser</span>
+      </footer>
+    </div>
+  </div>
+
+  <!-- Reusable Modal -->
+  <div id="modalOverlay" class="modal-overlay hidden" role="dialog" aria-modal="true">
+    <div class="modal-card" id="modalCard">
+      <div class="modal-header">
+        <h3 id="modalTitle">Modal Title</h3>
+        <button id="modalCloseBtn" class="icon-btn" aria-label="Close modal"></button>
+      </div>
+      <div id="modalBody" class="modal-body"></div>
+      <div id="modalFooter" class="modal-footer"></div>
+    </div>
+  </div>
+
+  <!-- Toast Stack -->
+  <div id="toastStack" class="toast-stack" aria-live="polite"></div>
+
+  <!-- Application Modules -->
+  <script src="js/icons.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/optimizer.js"></script>
+  <script src="js/charts.js"></script>
+  <script src="js/pages_core.js"></script>
+  <script src="js/pages_ops.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

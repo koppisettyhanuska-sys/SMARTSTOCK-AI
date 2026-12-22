@@ -1,0 +1,195 @@
+{% extends "base.html" %}
+{% block title %}Settings — SMARTSTOCK AI{% endblock %}
+{% block heading %}<span data-i18n="set_heading">Settings &amp; Language Preferences</span>{% endblock %}
+{% block subheading %}<span data-i18n="set_sub">Configure language, notifications, expiry reminders &amp; dashboard preferences</span>{% endblock %}
+
+{% block content %}
+<div class="ai-note" data-i18n="set_persist_note">
+  All settings are stored in SQLite and persist across page refreshes and server restarts.
+</div>
+
+<section class="grid-2 mb-20">
+  <!-- Language Card -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title" data-i18n="set_lang_card">Language Settings</h3>
+        <p class="card-sub" data-i18n="set_lang_sub">Switch the entire application immediately without restarting.</p>
+      </div>
+    </div>
+    <div class="field mb-16">
+      <label for="setLang" data-i18n="set_lang_label">Interface Language</label>
+      <select id="setLang" class="select">
+        <option value="en">English (Default)</option>
+        <option value="te">తెలుగు (Telugu)</option>
+        <option value="hi">हिंदी (Hindi)</option>
+      </select>
+    </div>
+    <div class="preset-row">
+      <button type="button" class="btn btn-sm" onclick="quickLang('en')">English</button>
+      <button type="button" class="btn btn-sm" onclick="quickLang('te')">తెలుగు</button>
+      <button type="button" class="btn btn-sm" onclick="quickLang('hi')">हिंदी</button>
+    </div>
+  </div>
+
+  <!-- Notification Settings -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title" data-i18n="set_notif_card">Notification Settings</h3>
+        <p class="card-sub" data-i18n="set_notif_sub">Choose which alerts appear on the dashboard and sidebar.</p>
+      </div>
+    </div>
+    <div class="stack-toggles">
+      <label class="toggle-row"><span data-i18n="set_low_stock">Enable Low-Stock Alerts</span><input type="checkbox" id="setLowAlert" /></label>
+      <label class="toggle-row"><span data-i18n="set_out_stock">Enable Out-of-Stock Alerts</span><input type="checkbox" id="setOutAlert" /></label>
+      <label class="toggle-row"><span data-i18n="set_exp_alerts">Enable Expiry Date Alerts</span><input type="checkbox" id="setExpAlert" /></label>
+      <label class="toggle-row"><span data-i18n="set_toasts">Show Pop-up Toast Notifications</span><input type="checkbox" id="setToasts" /></label>
+    </div>
+  </div>
+
+  <!-- Expiry Reminder Preferences -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title" data-i18n="set_rem_card">Expiry Reminder Preferences</h3>
+        <p class="card-sub" data-i18n="set_rem_sub">Deduplicated reminders stored in SQLite (no duplicates per product &amp; period).</p>
+      </div>
+    </div>
+    <div class="stack-toggles">
+      <label class="toggle-row"><span data-i18n="set_rem_30">30 days before expiry</span><input type="checkbox" id="setRem30" /></label>
+      <label class="toggle-row"><span data-i18n="set_rem_15">15 days before expiry</span><input type="checkbox" id="setRem15" /></label>
+      <label class="toggle-row"><span data-i18n="set_rem_7">7 days before expiry</span><input type="checkbox" id="setRem7" /></label>
+      <label class="toggle-row"><span data-i18n="set_rem_1">1 day before expiry</span><input type="checkbox" id="setRem1" /></label>
+      <label class="toggle-row"><span data-i18n="set_rem_exp">Already expired product alerts</span><input type="checkbox" id="setRemExp" /></label>
+    </div>
+  </div>
+
+  <!-- Dashboard & Optimizer Preferences -->
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title" data-i18n="set_dash_card">Dashboard &amp; Optimizer Preferences</h3>
+        <p class="card-sub" data-i18n="set_dash_sub">Customize default view and saved optimization limits.</p>
+      </div>
+    </div>
+    <div class="form-grid mb-16">
+      <div class="field">
+        <label for="setHorizon" data-i18n="set_default_horizon">Default Forecast Horizon</label>
+        <select id="setHorizon" class="select">
+          <option value="7">7 Days</option>
+          <option value="14">14 Days</option>
+          <option value="30">30 Days</option>
+          <option value="60">60 Days</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="setBudget" data-i18n="set_default_budget">Default Budget Limit (₹)</label>
+        <input id="setBudget" class="input" type="number" min="10000" step="10000" />
+      </div>
+      <div class="field full">
+        <label for="setWh" data-i18n="set_default_wh">Default Warehouse Capacity (m³)</label>
+        <input id="setWh" class="input" type="number" min="1" step="0.5" />
+      </div>
+    </div>
+    <div class="stack-toggles">
+      <label class="toggle-row"><span data-i18n="set_show_ai">Show AI Recommendations Box on Dashboard</span><input type="checkbox" id="setShowAi" /></label>
+      <label class="toggle-row"><span data-i18n="set_show_demo">Show DEMO vs REAL Data Banner</span><input type="checkbox" id="setShowDemo" /></label>
+      <label class="toggle-row"><span data-i18n="set_compact">Compact Table Density</span><input type="checkbox" id="setCompact" /></label>
+    </div>
+  </div>
+</section>
+
+<div class="card" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px;">
+  <button type="button" id="resetSettingsBtn" class="btn btn-danger" data-i18n="btn_reset_settings">Reset Settings</button>
+  <button type="button" id="saveSettingsBtn" class="btn btn-primary" data-i18n="btn_save_settings">Save Settings</button>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function populateSettings(st) {
+  document.getElementById("setLang").value = st.language || "en";
+  document.getElementById("setLowAlert").checked = !!st.enable_low_stock_alerts;
+  document.getElementById("setOutAlert").checked = !!st.enable_out_stock_alerts;
+  document.getElementById("setExpAlert").checked = !!st.enable_expiry_alerts;
+  document.getElementById("setToasts").checked = !!st.enable_toast_notifications;
+  document.getElementById("setRem30").checked = !!st.remind_30d;
+  document.getElementById("setRem15").checked = !!st.remind_15d;
+  document.getElementById("setRem7").checked = !!st.remind_7d;
+  document.getElementById("setRem1").checked = !!st.remind_1d;
+  document.getElementById("setRemExp").checked = !!st.remind_expired;
+  document.getElementById("setHorizon").value = String(st.horizon_days || 30);
+  document.getElementById("setBudget").value = st.budget_limit || 750000;
+  document.getElementById("setWh").value = st.warehouse_capacity_m3 || 18;
+  document.getElementById("setShowAi").checked = !!st.show_ai_recommendations;
+  document.getElementById("setShowDemo").checked = !!st.show_demo_banner;
+  document.getElementById("setCompact").checked = !!st.compact_tables;
+  window.APP_SETTINGS = st;
+  I18N.apply(st.language || "en");
+}
+
+function collectSettings() {
+  return {
+    language: document.getElementById("setLang").value,
+    enable_low_stock_alerts: document.getElementById("setLowAlert").checked,
+    enable_out_stock_alerts: document.getElementById("setOutAlert").checked,
+    enable_expiry_alerts: document.getElementById("setExpAlert").checked,
+    enable_toast_notifications: document.getElementById("setToasts").checked,
+    remind_30d: document.getElementById("setRem30").checked,
+    remind_15d: document.getElementById("setRem15").checked,
+    remind_7d: document.getElementById("setRem7").checked,
+    remind_1d: document.getElementById("setRem1").checked,
+    remind_expired: document.getElementById("setRemExp").checked,
+    horizon_days: Number(document.getElementById("setHorizon").value),
+    budget_limit: Number(document.getElementById("setBudget").value),
+    warehouse_capacity_m3: Number(document.getElementById("setWh").value),
+    show_ai_recommendations: document.getElementById("setShowAi").checked,
+    show_demo_banner: document.getElementById("setShowDemo").checked,
+    compact_tables: document.getElementById("setCompact").checked,
+  };
+}
+
+async function quickLang(lang) {
+  document.getElementById("setLang").value = lang;
+  await saveSettingsNow();
+}
+
+async function saveSettingsNow() {
+  try {
+    const res = await SS.api("/api/settings", {
+      method: "PUT",
+      body: JSON.stringify(collectSettings()),
+    });
+    populateSettings(res.settings);
+    SS.toast(I18N.t("set_saved_toast"), "success");
+  } catch (err) {
+    SS.toast(err.message, "error");
+  }
+}
+
+document.getElementById("setLang").addEventListener("change", (e) => {
+  // Instant live UI preview before saving, then persist to SQLite
+  I18N.apply(e.target.value);
+});
+document.getElementById("saveSettingsBtn").addEventListener("click", saveSettingsNow);
+document.getElementById("resetSettingsBtn").addEventListener("click", async () => {
+  try {
+    const res = await SS.api("/api/settings/reset", { method: "POST" });
+    populateSettings(res.settings);
+    SS.toast(I18N.t("set_reset_toast"), "warning");
+  } catch (err) {
+    SS.toast(err.message, "error");
+  }
+});
+
+document.addEventListener("DOMContentLoaded", async () => {
+  try {
+    const res = await SS.api("/api/settings");
+    populateSettings(res.settings);
+  } catch (err) {
+    SS.toast(err.message, "error");
+  }
+});
+</script>
+{% endblock %}

@@ -1,0 +1,186 @@
+{% extends "base.html" %}
+{% block title %}Suppliers — SMARTSTOCK AI{% endblock %}
+{% block heading %}<span data-i18n="sup_heading">Supplier Management</span>{% endblock %}
+{% block subheading %}<span data-i18n="sup_sub">Manage vendor lead times, MOQs, contact details &amp; reliability scores in SQLite</span>{% endblock %}
+
+{% block content %}
+<div class="data-banner">
+  <span><strong>Data Transparency:</strong> Pre-loaded suppliers carry a <span class="demo-tag">DEMO</span> badge. Any supplier you add or edit is saved in SQLite as <span class="real-tag">REAL</span> business data.</span>
+  <button type="button" id="addSupBtn" class="btn btn-primary btn-sm">+ Add Supplier</button>
+</div>
+
+<section class="kpi-grid mb-20">
+  <div class="kpi-card">
+    <div class="kpi-label">Total Suppliers</div>
+    <div class="kpi-value" id="supTotal">--</div>
+    <div class="kpi-meta" id="supDemoMeta">-- demo / -- real</div>
+  </div>
+  <div class="kpi-card emerald">
+    <div class="kpi-label">Avg Reliability</div>
+    <div class="kpi-value" id="supRel">--</div>
+    <div class="kpi-meta">On-time fulfillment rate</div>
+  </div>
+  <div class="kpi-card purple">
+    <div class="kpi-label">Avg Lead Time</div>
+    <div class="kpi-value" id="supLead">--</div>
+    <div class="kpi-meta">Days from PO to delivery</div>
+  </div>
+</section>
+
+<div class="card mb-20">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">Supplier Reliability vs Lead Time</h3>
+      <p class="card-sub">Compare vendor speed and consistency</p>
+    </div>
+  </div>
+  <div class="chart-box sm"><canvas id="supChart"></canvas></div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title">Supplier Directory</h3>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Supplier</th>
+          <th>Category</th>
+          <th>Contact</th>
+          <th class="num">Lead Time</th>
+          <th class="num">Default MOQ</th>
+          <th class="num">Reliability</th>
+          <th class="num">SKUs</th>
+          <th>Status</th>
+          <th>Actions</th>
+        </tr>
+      </thead>
+      <tbody id="suppliersBody">
+        <tr><td colspan="9" class="text-muted">Loading suppliers…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let cachedSuppliers = [];
+
+async function loadSuppliers() {
+  try {
+    const data = await SS.api("/api/suppliers");
+    cachedSuppliers = data.suppliers;
+    const total = cachedSuppliers.length;
+    const demoCnt = cachedSuppliers.filter((s) => s.is_demo).length;
+    const avgRel = total ? cachedSuppliers.reduce((a, b) => a + b.reliability_pct, 0) / total : 0;
+    const avgLead = total ? cachedSuppliers.reduce((a, b) => a + b.lead_time_days, 0) / total : 0;
+
+    document.getElementById("supTotal").textContent = total;
+    document.getElementById("supDemoMeta").textContent = `${demoCnt} Demo / ${total - demoCnt} Real`;
+    document.getElementById("supRel").textContent = `${avgRel.toFixed(1)}%`;
+    document.getElementById("supLead").textContent = `${avgLead.toFixed(1)}d`;
+
+    SS.drawChart("supChart", {
+      type: "bar",
+      data: {
+        labels: cachedSuppliers.map((s) => s.name.split(" ").slice(0, 2).join(" ")),
+        datasets: [
+          { label: "Reliability (%)", data: cachedSuppliers.map((s) => s.reliability_pct), backgroundColor: "#059669", borderRadius: 5 },
+          { label: "Lead Time (Days × 5)", data: cachedSuppliers.map((s) => s.lead_time_days * 5), backgroundColor: "#2563eb", borderRadius: 5 },
+        ],
+      },
+    });
+
+    const tbody = document.getElementById("suppliersBody");
+    tbody.innerHTML = cachedSuppliers.map((s) => `
+      <tr>
+        <td>
+          <div class="prod-cell">
+            <strong>${SS.esc(s.name)} <span class="${s.is_demo ? "demo-tag" : "real-tag"}">${s.is_demo ? "DEMO" : "REAL"}</span></strong>
+            <span>${SS.esc(s.email || "—")}</span>
+          </div>
+        </td>
+        <td><span class="badge badge-blue">${SS.esc(s.category)}</span></td>
+        <td><div class="prod-cell"><strong>${SS.esc(s.contact_person)}</strong><span>${SS.esc(s.phone || "—")}</span></div></td>
+        <td class="num">${s.lead_time_days}d</td>
+        <td class="num">${s.moq_default}u</td>
+        <td class="num fw-700">${s.reliability_pct}%</td>
+        <td class="num">${s.sku_count}</td>
+        <td><span class="badge ${s.status === "Preferred" ? "badge-green" : s.status === "Watchlist" ? "badge-amber" : "badge-blue"}">${SS.esc(s.status)}</span></td>
+        <td>
+          <div class="toolbar-group">
+            <button class="btn btn-sm btn-soft" onclick="openSupModal(${s.id})">Edit</button>
+            <button class="btn btn-sm btn-danger" onclick="deleteSupplier(${s.id}, '${SS.esc(s.name).replace(/'/g, "\\'")}')">Delete</button>
+          </div>
+        </td>
+      </tr>
+    `).join("");
+  } catch (err) {
+    SS.toast(err.message, "error");
+  }
+}
+
+function openSupModal(sid) {
+  const existing = sid ? cachedSuppliers.find((s) => s.id === sid) : null;
+  const s = existing || {
+    name: "", category: "Electronics", contact_person: "", email: "", phone: "",
+    lead_time_days: 5, reliability_pct: 95, moq_default: 10, status: "Active",
+  };
+  SS.openModal(
+    existing ? `Edit Supplier — ${s.name}` : "Add New Supplier",
+    `<div class="form-grid">
+      <div class="field full"><label>Supplier Name *</label><input id="sfName" class="input" value="${SS.esc(s.name)}" required /></div>
+      <div class="field"><label>Category</label><input id="sfCat" class="input" value="${SS.esc(s.category)}" /></div>
+      <div class="field"><label>Status</label><select id="sfStatus" class="select">${["Preferred", "Active", "Watchlist"].map((st) => `<option ${s.status === st ? "selected" : ""}>${st}</option>`).join("")}</select></div>
+      <div class="field"><label>Contact Person</label><input id="sfContact" class="input" value="${SS.esc(s.contact_person)}" /></div>
+      <div class="field"><label>Phone</label><input id="sfPhone" class="input" value="${SS.esc(s.phone)}" /></div>
+      <div class="field full"><label>Email</label><input id="sfEmail" class="input" value="${SS.esc(s.email)}" /></div>
+      <div class="field"><label>Lead Time (days)</label><input id="sfLead" class="input" type="number" min="1" value="${s.lead_time_days}" /></div>
+      <div class="field"><label>Default MOQ</label><input id="sfMoq" class="input" type="number" min="1" value="${s.moq_default}" /></div>
+      <div class="field full"><label>Reliability (%)</label><input id="sfRel" class="input" type="number" min="1" max="100" step="0.1" value="${s.reliability_pct}" /></div>
+    </div>`,
+    `<button class="btn" onclick="SS.closeModal()">Cancel</button><button class="btn btn-primary" id="saveSupBtn">${existing ? "Save Changes" : "Create Supplier"}</button>`
+  );
+  document.getElementById("saveSupBtn").addEventListener("click", async () => {
+    const payload = {
+      name: document.getElementById("sfName").value.trim(),
+      category: document.getElementById("sfCat").value.trim(),
+      status: document.getElementById("sfStatus").value,
+      contact_person: document.getElementById("sfContact").value.trim(),
+      phone: document.getElementById("sfPhone").value.trim(),
+      email: document.getElementById("sfEmail").value.trim(),
+      lead_time_days: Number(document.getElementById("sfLead").value),
+      moq_default: Number(document.getElementById("sfMoq").value),
+      reliability_pct: Number(document.getElementById("sfRel").value),
+    };
+    try {
+      const res = await SS.api(existing ? `/api/suppliers/${existing.id}` : "/api/suppliers", {
+        method: existing ? "PUT" : "POST",
+        body: JSON.stringify(payload),
+      });
+      SS.toast(res.message, "success");
+      SS.closeModal();
+      loadSuppliers();
+    } catch (err) {
+      SS.toast(err.message, "error");
+    }
+  });
+}
+
+async function deleteSupplier(sid, name) {
+  if (!confirm(`Delete supplier "${name}" from SQLite?`)) return;
+  try {
+    const res = await SS.api(`/api/suppliers/${sid}`, { method: "DELETE" });
+    SS.toast(res.message, "warning");
+    loadSuppliers();
+  } catch (err) {
+    SS.toast(err.message, "error");
+  }
+}
+
+document.getElementById("addSupBtn").addEventListener("click", () => openSupModal(null));
+document.addEventListener("DOMContentLoaded", loadSuppliers);
+</script>
+{% endblock %}

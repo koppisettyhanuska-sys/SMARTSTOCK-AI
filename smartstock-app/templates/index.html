@@ -1,0 +1,374 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — SMARTSTOCK AI{% endblock %}
+{% block heading %}<span data-i18n="dash_heading">Inventory Dashboard</span>{% endblock %}
+{% block subheading %}<span data-i18n="dash_sub">Real-time stock monitoring, expiry alerts &amp; AI demand predictions</span>{% endblock %}
+
+{% block content %}
+<div class="data-banner" id="demoBannerWrap" style="{% if not app_settings.show_demo_banner %}display:none{% endif %}">
+  <span id="demoBannerText">Loading data source summary…</span>
+  <div class="toolbar-group">
+    <a href="/optimize" class="btn btn-sm btn-primary" data-i18n="btn_open_optimizer">Open AI Optimizer</a>
+    <a href="/expiry" class="btn btn-sm btn-soft" data-i18n="btn_open_expiry">Expiry Center</a>
+    <a href="/api/export/pdf" class="btn btn-sm btn-soft" data-i18n="btn_pdf">PDF Report</a>
+    <a href="/api/export/excel" class="btn btn-sm btn-soft" data-i18n="btn_excel">Excel Report</a>
+  </div>
+</div>
+
+<section class="kpi-grid">
+  <div class="kpi-card">
+    <div class="kpi-label" data-i18n="kpi_total_products">Total Products</div>
+    <div class="kpi-value" id="kpiTotalProducts">--</div>
+    <div class="kpi-meta" id="kpiProdMeta">Active SKUs in SQLite</div>
+  </div>
+  <div class="kpi-card emerald">
+    <div class="kpi-label" data-i18n="kpi_available_stock">Available Stock</div>
+    <div class="kpi-value" id="kpiAvailableStock">--</div>
+    <div class="kpi-meta" data-i18n="kpi_meta_stock">Total units on hand</div>
+  </div>
+  <div class="kpi-card amber">
+    <div class="kpi-label" data-i18n="kpi_low_stock">Low-Stock Products</div>
+    <div class="kpi-value" id="kpiLowStock">--</div>
+    <div class="kpi-meta" data-i18n="kpi_meta_low">At or below reorder threshold</div>
+  </div>
+  <div class="kpi-card rose">
+    <div class="kpi-label" data-i18n="kpi_out_stock">Out-of-Stock Products</div>
+    <div class="kpi-value" id="kpiOutStock">--</div>
+    <div class="kpi-meta" data-i18n="kpi_meta_out">Requires immediate restock</div>
+  </div>
+  <div class="kpi-card purple">
+    <div class="kpi-label" data-i18n="kpi_inv_value">Inventory Value</div>
+    <div class="kpi-value" id="kpiInvValue">--</div>
+    <div class="kpi-meta" data-i18n="kpi_meta_value">Total retail stock valuation</div>
+  </div>
+  <div class="kpi-card navy">
+    <div class="kpi-label" id="kpiPredLabel" data-i18n="kpi_pred_demand">Predicted Demand (30d)</div>
+    <div class="kpi-value" id="kpiPredDemand">--</div>
+    <div class="kpi-meta" id="kpiTodaySales">Today's sales: --</div>
+  </div>
+  <div class="kpi-card amber">
+    <div class="kpi-label" data-i18n="kpi_expiring_soon">Expiring Soon (≤30d)</div>
+    <div class="kpi-value" id="kpiExpSoon">--</div>
+    <div class="kpi-meta" id="kpiExpSoonMeta">Active expiry watch</div>
+  </div>
+  <div class="kpi-card rose">
+    <div class="kpi-label" data-i18n="kpi_expired_products">Already Expired</div>
+    <div class="kpi-value" id="kpiExpired">--</div>
+    <div class="kpi-meta" data-i18n="kpi_meta_out">Immediate action</div>
+  </div>
+  <div class="kpi-card rose">
+    <div class="kpi-label" data-i18n="kpi_high_risk">High-Risk Products</div>
+    <div class="kpi-value" id="kpiHighRisk">--</div>
+    <div class="kpi-meta" id="kpiRiskValMeta">AI expiry risk model</div>
+  </div>
+</section>
+
+<div class="action-box" id="aiActionBox" style="{% if not app_settings.show_ai_recommendations %}display:none{% endif %}">
+  <h3><span data-i18n="sec_actions_title">Actionable AI Recommendations &amp; Evaluation</span> (<span id="dashMaeRmse">MAE -- / RMSE --</span>)</h3>
+  <ul id="dashActions"><li>Analyzing constraints &amp; stock risk…</li></ul>
+</div>
+
+<section class="grid-8-4 mb-20">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title" data-i18n="sec_sales_overview">Sales Overview (Last 14 Days)</h3>
+        <p class="card-sub" data-i18n="sec_sales_sub">Daily revenue &amp; units sold from SQLite sales log</p>
+      </div>
+      <a href="{{ url_for('page_sales') }}" class="btn btn-sm btn-soft" data-i18n="btn_open_sales">Open Sales</a>
+    </div>
+    <div class="chart-box"><canvas id="salesOverviewChart"></canvas></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title" data-i18n="sec_cat_dist">Inventory Value by Category</h3>
+        <p class="card-sub" data-i18n="sec_cat_sub">Live stock valuation share</p>
+      </div>
+    </div>
+    <div class="chart-box"><canvas id="categoryDistChart"></canvas></div>
+  </div>
+</section>
+
+<section class="grid-7-5 mb-20">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title" data-i18n="sec_exp_overview">Expiry Prediction Overview</h3>
+        <p class="card-sub" data-i18n="sec_exp_overview_sub">Color-coded expiry risk &amp; active reminder notifications</p>
+      </div>
+      <a href="/expiry" class="btn btn-sm btn-soft" data-i18n="btn_open_expiry">Expiry Center</a>
+    </div>
+    <div id="dashExpiryReminders" class="alert-list">
+      <div class="text-muted">Loading expiry reminders…</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title" data-i18n="sec_exp_risk_chart">Expiry Risk Distribution</h3>
+        <p class="card-sub">High · Medium · Low Risk</p>
+      </div>
+    </div>
+    <div class="chart-box sm"><canvas id="dashExpiryChart"></canvas></div>
+  </div>
+</section>
+
+<section class="grid-7-5 mb-20">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title" data-i18n="sec_ai_advisor">AI Demand Prediction &amp; Restock Advisor</h3>
+        <p class="card-sub" id="predAlgoLabel">Loading algorithm…</p>
+      </div>
+      <select id="horizonSelect" class="select">
+        <option value="7" data-i18n="lbl_horizon_7">7 Days</option>
+        <option value="14" data-i18n="lbl_horizon_14">14 Days</option>
+        <option value="30" selected data-i18n="lbl_horizon_30">30 Days</option>
+        <option value="60" data-i18n="lbl_horizon_60">60 Days</option>
+      </select>
+    </div>
+    <div class="ai-note">
+      <strong>Prediction Method:</strong> Uses a working <strong>Weighted Moving Average + Linear Trend Regression</strong> baseline algorithm on the last 30 days of SQLite sales history (50% 7-day avg, 30% 14-day avg, 20% 30-day avg + dampened OLS slope + 95% safety stock).
+    </div>
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th data-i18n="th_product">Product</th>
+            <th class="num" data-i18n="th_stock">Stock</th>
+            <th class="num" data-i18n="th_predicted">Predicted</th>
+            <th class="num" data-i18n="th_restock">Restock</th>
+            <th data-i18n="th_urgency">Urgency</th>
+            <th data-i18n="th_actions">Action</th>
+          </tr>
+        </thead>
+        <tbody id="predictionBody">
+          <tr><td colspan="6" class="text-muted">Loading predictions…</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title text-rose" data-i18n="sec_smart_alerts">Smart Stock Alerts</h3>
+        <p class="card-sub" data-i18n="sec_smart_alerts_sub">Automatically flagged low &amp; zero-stock items</p>
+      </div>
+      <a href="{{ url_for('page_products') }}" class="btn btn-sm btn-danger" data-i18n="btn_manage">Manage</a>
+    </div>
+    <div id="alertsList" class="alert-list">
+      <div class="text-muted">Loading alerts…</div>
+    </div>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title" data-i18n="sec_recent_sales">Recent Sales Activity</h3>
+      <p class="card-sub" data-i18n="sec_recent_sales_sub">Latest transactions stored in SQLite</p>
+    </div>
+    <a href="{{ url_for('page_sales') }}" class="btn btn-sm" data-i18n="btn_view_history">View Full History</a>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th data-i18n="th_date">Date</th>
+          <th data-i18n="th_product">Product</th>
+          <th data-i18n="th_category">Category</th>
+          <th class="num" data-i18n="th_qty">Qty</th>
+          <th class="num" data-i18n="th_unit_price">Unit Price</th>
+          <th class="num" data-i18n="th_total">Total</th>
+        </tr>
+      </thead>
+      <tbody id="recentSalesBody">
+        <tr><td colspan="6" class="text-muted">Loading recent sales…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function loadDashboard() {
+  const horizon = document.getElementById("horizonSelect").value;
+  try {
+    const data = await SS.api(`/api/dashboard?horizon=${horizon}`);
+    const k = data.kpis;
+    document.getElementById("kpiTotalProducts").textContent = SS.num(k.total_products);
+    document.getElementById("kpiAvailableStock").textContent = SS.num(k.available_stock);
+    document.getElementById("kpiLowStock").textContent = SS.num(k.low_stock_products);
+    document.getElementById("kpiOutStock").textContent = SS.num(k.out_of_stock_products);
+    document.getElementById("kpiInvValue").textContent = SS.moneyCompact(k.inventory_value);
+    document.getElementById("kpiPredLabel").textContent = `${I18N.t("kpi_pred_demand")} (${data.horizon_days}d)`;
+    document.getElementById("kpiPredDemand").textContent = SS.num(k.total_predicted_demand);
+    document.getElementById("kpiTodaySales").textContent = `Today: ${SS.num(k.today_units)} units (${SS.moneyCompact(k.today_revenue)})`;
+    document.getElementById("predAlgoLabel").textContent = `${data.prediction_algorithm} · ${data.horizon_days}-day horizon`;
+
+    if (data.expiry_summary) {
+      const ex = data.expiry_summary;
+      document.getElementById("kpiExpSoon").textContent = SS.num(ex.expiring_soon);
+      document.getElementById("kpiExpired").textContent = SS.num(ex.expired);
+      document.getElementById("kpiHighRisk").textContent = SS.num(ex.high_risk);
+      document.getElementById("kpiRiskValMeta").textContent = `Risk: ${SS.num(ex.total_stock_at_risk)}u (${SS.moneyCompact(ex.total_value_at_risk)})`;
+
+      SS.drawChart("dashExpiryChart", {
+        type: "doughnut",
+        data: {
+          labels: [I18N.t("risk_high"), I18N.t("risk_medium"), I18N.t("risk_low")],
+          datasets: [{
+            data: [ex.high_risk, ex.medium_risk, ex.low_risk],
+            backgroundColor: ["#dc2626", "#d97706", "#059669"],
+            borderColor: "#fff",
+            borderWidth: 2,
+          }],
+        },
+        options: { cutout: "64%", plugins: { legend: { position: "bottom" } } },
+      });
+    }
+
+    const expRemEl = document.getElementById("dashExpiryReminders");
+    const rems = data.expiry_reminders || [];
+    if (expRemEl) {
+      if (rems.length === 0) {
+        expRemEl.innerHTML = `<div class="badge badge-green">${SS.esc(I18N.t("no_reminders"))}</div>`;
+      } else {
+        expRemEl.innerHTML = rems.slice(0, 5).map((r) => `
+          <div class="alert-item ${r.level}">
+            <div class="alert-item-msg">${SS.esc(r.message)}</div>
+            <span class="badge ${r.level === "critical" ? "badge-red" : r.level === "warning" ? "badge-amber" : "badge-blue"}">${SS.esc(r.reminder_period)}</span>
+          </div>
+        `).join("");
+      }
+    }
+
+    const unreadExp = rems.filter((r) => !r.is_read).length;
+    const expBadge = document.getElementById("sidebarExpiryBadge");
+    if (expBadge) {
+      expBadge.textContent = unreadExp;
+      expBadge.style.display = unreadExp > 0 ? "inline-block" : "none";
+    }
+
+    if (data.demo_stats) {
+      const ds = data.demo_stats;
+      document.getElementById("demoBannerText").innerHTML =
+        `<strong>Data Source:</strong> <span class="demo-tag">DEMO</span> ${ds.demo_products} sample / ${ds.demo_sales} seed · <span class="real-tag">REAL</span> ${ds.real_products} user / ${ds.real_sales} live`;
+      document.getElementById("kpiProdMeta").textContent = `${ds.demo_products} Demo · ${ds.real_products} Real SKUs`;
+    }
+    if (data.ai_eval) {
+      document.getElementById("dashMaeRmse").textContent = `MAE: ${data.ai_eval.mae} | RMSE: ${data.ai_eval.rmse} | Acc: ${data.ai_eval.accuracy_pct}%`;
+    }
+    if (data.actions) {
+      document.getElementById("dashActions").innerHTML = data.actions.map((a) => `<li>${SS.esc(a)}</li>`).join("");
+    }
+    SS.setAlertBadge(k.alert_count);
+
+    SS.drawChart("salesOverviewChart", {
+      type: "line",
+      data: {
+        labels: data.sales_chart.labels,
+        datasets: [
+          {
+            label: "Revenue (₹)",
+            data: data.sales_chart.revenue,
+            borderColor: "#2563eb",
+            backgroundColor: "rgba(37,99,235,0.12)",
+            fill: true,
+            tension: 0.35,
+            borderWidth: 2.5,
+          },
+        ],
+      },
+    });
+
+    SS.drawChart("categoryDistChart", {
+      type: "doughnut",
+      data: {
+        labels: data.category_chart.labels,
+        datasets: [{
+          data: data.category_chart.values,
+          backgroundColor: ["#2563eb", "#6d28d9", "#059669", "#d97706", "#dc2626"],
+          borderColor: "#fff",
+          borderWidth: 2,
+        }],
+      },
+      options: { cutout: "64%", plugins: { legend: { position: "bottom" } } },
+    });
+
+    const predBody = document.getElementById("predictionBody");
+    predBody.innerHTML = data.predictions.slice(0, 8).map((p) => `
+      <tr>
+        <td><div class="prod-cell"><strong>${SS.esc(p.name)}</strong><span>${SS.esc(p.sku)} · ${SS.esc(p.restock_note)}</span></div></td>
+        <td class="num fw-600">${SS.num(p.current_stock)}</td>
+        <td class="num">${SS.num(p.predicted_demand)}</td>
+        <td class="num fw-700 text-blue">${SS.num(p.recommended_restock)}</td>
+        <td>${SS.urgencyBadge(p.urgency)}</td>
+        <td>
+          ${p.recommended_restock > 0
+            ? `<button class="btn btn-sm btn-success" onclick="quickRestock(${p.product_id}, ${p.recommended_restock}, '${SS.esc(p.name).replace(/'/g, "\\'")}')">+${p.recommended_restock}</button>`
+            : `<span class="text-muted">OK</span>`}
+        </td>
+      </tr>
+    `).join("");
+
+    const alertsList = document.getElementById("alertsList");
+    if (data.alerts.length === 0) {
+      alertsList.innerHTML = `<div class="badge badge-green">All products are sufficiently stocked!</div>`;
+    } else {
+      alertsList.innerHTML = data.alerts.slice(0, 7).map((a) => `
+        <div class="alert-item ${a.level}">
+          <div class="alert-item-msg">${SS.esc(a.message)}</div>
+          <button class="btn btn-sm btn-soft" onclick="quickRestock(${a.product_id}, 25, '${SS.esc(a.name).replace(/'/g, "\\'")}')">+25</button>
+        </div>
+      `).join("");
+    }
+
+    const salesBody = document.getElementById("recentSalesBody");
+    if (data.recent_sales.length === 0) {
+      salesBody.innerHTML = `<tr><td colspan="6" class="text-muted">No sales recorded yet.</td></tr>`;
+    } else {
+      salesBody.innerHTML = data.recent_sales.map((s) => `
+        <tr>
+          <td class="mono">${SS.esc(s.sale_date)}</td>
+          <td><div class="prod-cell"><strong>${SS.esc(s.name)}</strong><span>${SS.esc(s.sku)}</span></div></td>
+          <td>${SS.esc(s.category)}</td>
+          <td class="num fw-600">${SS.num(s.quantity)}</td>
+          <td class="num">${SS.money(s.unit_price)}</td>
+          <td class="num fw-700 text-emerald">${SS.money(s.total_amount)}</td>
+        </tr>
+      `).join("");
+    }
+  } catch (err) {
+    SS.toast(err.message, "error");
+  }
+}
+
+async function quickRestock(pid, qty, name) {
+  try {
+    const res = await SS.api(`/api/products/${pid}/restock`, {
+      method: "POST",
+      body: JSON.stringify({ quantity: qty }),
+    });
+    SS.toast(res.message, "success");
+    loadDashboard();
+  } catch (err) {
+    SS.toast(err.message, "error");
+  }
+}
+
+document.getElementById("horizonSelect").addEventListener("change", loadDashboard);
+document.addEventListener("smartstock:langchange", loadDashboard);
+document.addEventListener("DOMContentLoaded", () => {
+  if (window.APP_SETTINGS && window.APP_SETTINGS.horizon_days) {
+    const hs = document.getElementById("horizonSelect");
+    if (hs) hs.value = String(window.APP_SETTINGS.horizon_days);
+  }
+  loadDashboard();
+});
+</script>
+{% endblock %}
