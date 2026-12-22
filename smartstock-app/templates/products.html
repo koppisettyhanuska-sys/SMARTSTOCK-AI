@@ -1,0 +1,196 @@
+{% extends "base.html" %}
+{% block title %}Products — SMARTSTOCK AI{% endblock %}
+{% block heading %}<span data-i18n="prod_heading">Product Management</span>{% endblock %}
+{% block subheading %}<span data-i18n="prod_sub">Add, edit, delete, restock, track expiry &amp; filter SQLite inventory products</span>{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="toolbar">
+    <div class="toolbar-group">
+      <input id="prodSearch" class="input" data-i18n-placeholder="ph_search_prod" placeholder="Search name, SKU, or supplier…" />
+      <select id="prodCatFilter" class="select">
+        <option value="" data-i18n="opt_all_cats">All Categories</option>
+      </select>
+      <select id="prodStatusFilter" class="select">
+        <option value="" data-i18n="opt_all_status">All Statuses</option>
+        <option value="In Stock" data-i18n="status_in_stock">In Stock</option>
+        <option value="Low Stock" data-i18n="status_low_stock">Low Stock</option>
+        <option value="Out of Stock" data-i18n="status_out_stock">Out of Stock</option>
+      </select>
+    </div>
+    <div class="toolbar-group">
+      <a href="/api/export/inventory" class="btn btn-soft" data-i18n="btn_export_csv">Export CSV</a>
+      <button type="button" id="addProductBtn" class="btn btn-primary" data-i18n="btn_add_product">+ Add Product</button>
+    </div>
+  </div>
+
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th data-i18n="th_sku">ID / SKU</th>
+          <th data-i18n="th_product">Product Name</th>
+          <th data-i18n="th_category">Category</th>
+          <th class="num" data-i18n="th_price">Price</th>
+          <th class="num" data-i18n="th_qty">Quantity</th>
+          <th class="num" data-i18n="th_rop">Reorder At</th>
+          <th class="num" data-i18n="th_value">Stock Value</th>
+          <th data-i18n="th_status">Status</th>
+          <th data-i18n="th_actions">Actions</th>
+        </tr>
+      </thead>
+      <tbody id="productsBody">
+        <tr><td colspan="9" class="text-muted">Loading products…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let cachedProducts = [];
+
+async function loadProducts() {
+  const q = document.getElementById("prodSearch").value.trim();
+  const cat = document.getElementById("prodCatFilter").value;
+  const st = document.getElementById("prodStatusFilter").value;
+  const qs = new URLSearchParams({ q, category: cat, status: st }).toString();
+
+  try {
+    const data = await SS.api(`/api/products?${qs}`);
+    cachedProducts = data.products;
+    SS.setAlertBadge(data.alert_count);
+
+    // Populate categories dropdown while preserving selection
+    const catSel = document.getElementById("prodCatFilter");
+    const currentCat = catSel.value;
+    catSel.innerHTML = `<option value="">All Categories</option>` +
+      data.categories.map((c) => `<option value="${SS.esc(c)}" ${c === currentCat ? "selected" : ""}>${SS.esc(c)}</option>`).join("");
+
+    const tbody = document.getElementById("productsBody");
+    if (data.products.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="9" class="text-muted">No matching products found.</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = data.products.map((p) => `
+      <tr>
+        <td class="mono fw-600">${SS.esc(p.sku)}</td>
+        <td><div class="prod-cell"><strong>${SS.esc(p.name)} <span class="${p.is_demo ? "demo-tag" : "real-tag"}">${p.is_demo ? "DEMO" : "REAL"}</span></strong><span>${SS.esc(p.supplier)} · MOQ ${p.moq}u · Lead ${p.lead_time_days}d · ${p.volume_m3} m³${p.expiry_date ? ` · Exp ${SS.esc(p.expiry_date)}` : ""}</span></div></td>
+        <td><span class="badge badge-blue">${SS.esc(p.category)}</span></td>
+        <td class="num">${SS.money(p.price)}</td>
+        <td class="num fw-700">${SS.num(p.quantity)}</td>
+        <td class="num text-muted">${SS.num(p.reorder_level)}</td>
+        <td class="num">${SS.money(p.stock_value)}</td>
+        <td>${SS.statusBadge(p.status)}</td>
+        <td>
+          <div class="toolbar-group">
+            <button class="btn btn-sm btn-success" onclick="openRestockModal(${p.id}, '${SS.esc(p.name).replace(/'/g, "\\'")}')">+Stock</button>
+            <button class="btn btn-sm btn-soft" onclick="openProductForm(${p.id})">Edit</button>
+            <button class="btn btn-sm btn-danger" onclick="deleteProduct(${p.id}, '${SS.esc(p.name).replace(/'/g, "\\'")}')">Delete</button>
+          </div>
+        </td>
+      </tr>
+    `).join("");
+  } catch (err) {
+    SS.toast(err.message, "error");
+  }
+}
+
+function openProductForm(pid) {
+  const existing = pid ? cachedProducts.find((p) => p.id === pid) : null;
+  const p = existing || {
+    sku: "", name: "", category: "Electronics", price: "", quantity: 0, reorder_level: 15, lead_time_days: 5, supplier: "Default Supplier",
+  };
+
+  SS.openModal(
+    existing ? `Edit Product — ${p.sku}` : "Add New Product",
+    `<form id="productForm" class="form-grid">
+      <div class="field"><label>Product ID / SKU *</label><input id="pfSku" class="input" required placeholder="e.g. SKU-5001" value="${SS.esc(p.sku)}" /></div>
+      <div class="field"><label>Category *</label><input id="pfCat" class="input" list="catOptions" required value="${SS.esc(p.category)}" /><datalist id="catOptions"><option value="Electronics"/><option value="Groceries"/><option value="Apparel"/><option value="Home & Care"/></datalist></div>
+      <div class="field full"><label>Product Name *</label><input id="pfName" class="input" required placeholder="Enter product name" value="${SS.esc(p.name)}" /></div>
+      <div class="field"><label>Price (₹) *</label><input id="pfPrice" class="input" type="number" step="0.01" min="0" required value="${p.price}" /></div>
+      <div class="field"><label>Quantity *</label><input id="pfQty" class="input" type="number" min="0" required value="${p.quantity}" /></div>
+      <div class="field"><label>Low-Stock Threshold</label><input id="pfRop" class="input" type="number" min="0" value="${p.reorder_level}" /></div>
+      <div class="field"><label>Supplier Lead Time (days)</label><input id="pfLead" class="input" type="number" min="1" value="${p.lead_time_days}" /></div>
+      <div class="field"><label>MOQ (Min Order Qty)</label><input id="pfMoq" class="input" type="number" min="1" value="${p.moq || 10}" /></div>
+      <div class="field"><label>Unit Volume (m³)</label><input id="pfVol" class="input" type="number" step="0.0005" min="0.0005" value="${p.volume_m3 || 0.01}" /></div>
+      <div class="field"><label>Shelf Life (days)</label><input id="pfShelf" class="input" type="number" min="1" value="${p.shelf_life_days || 365}" /></div>
+      <div class="field"><label data-i18n="th_mfg_date">Manufacturing Date</label><input id="pfMfg" class="input" type="date" value="${SS.esc(p.manufacturing_date || "")}" /></div>
+      <div class="field"><label data-i18n="th_purch_date">Purchase Date</label><input id="pfPurch" class="input" type="date" value="${SS.esc(p.purchase_date || "")}" /></div>
+      <div class="field"><label data-i18n="th_actual_exp">Expiry Date (optional)</label><input id="pfExp" class="input" type="date" value="${SS.esc(p.expiry_date || "")}" /></div>
+      <div class="field full"><label>Supplier Name</label><input id="pfSup" class="input" value="${SS.esc(p.supplier)}" /></div>
+    </form>`,
+    `<button class="btn" onclick="SS.closeModal()">Cancel</button>
+     <button class="btn btn-primary" id="saveProdBtn">${existing ? "Save Changes" : "Create Product"}</button>`
+  );
+
+  document.getElementById("saveProdBtn").addEventListener("click", async () => {
+    const payload = {
+      sku: document.getElementById("pfSku").value.trim(),
+      name: document.getElementById("pfName").value.trim(),
+      category: document.getElementById("pfCat").value.trim(),
+      price: Number(document.getElementById("pfPrice").value),
+      quantity: Number(document.getElementById("pfQty").value),
+      reorder_level: Number(document.getElementById("pfRop").value),
+      lead_time_days: Number(document.getElementById("pfLead").value),
+      moq: Number(document.getElementById("pfMoq").value),
+      volume_m3: Number(document.getElementById("pfVol").value),
+      shelf_life_days: Number(document.getElementById("pfShelf").value),
+      manufacturing_date: document.getElementById("pfMfg").value,
+      purchase_date: document.getElementById("pfPurch").value,
+      expiry_date: document.getElementById("pfExp").value,
+      supplier: document.getElementById("pfSup").value.trim(),
+    };
+    try {
+      const res = await SS.api(existing ? `/api/products/${existing.id}` : "/api/products", {
+        method: existing ? "PUT" : "POST",
+        body: JSON.stringify(payload),
+      });
+      SS.toast(res.message, "success");
+      SS.closeModal();
+      loadProducts();
+    } catch (err) {
+      SS.toast(err.message, "error");
+    }
+  });
+}
+
+function openRestockModal(pid, name) {
+  SS.openModal(
+    `Restock — ${name}`,
+    `<div class="field"><label>Units to Add</label><input id="rsQty" class="input" type="number" min="1" value="20" /></div>`,
+    `<button class="btn" onclick="SS.closeModal()">Cancel</button><button class="btn btn-success" id="rsConfirm">Add Stock</button>`
+  );
+  document.getElementById("rsConfirm").addEventListener("click", async () => {
+    try {
+      const qty = Number(document.getElementById("rsQty").value);
+      const res = await SS.api(`/api/products/${pid}/restock`, { method: "POST", body: JSON.stringify({ quantity: qty }) });
+      SS.toast(res.message, "success");
+      SS.closeModal();
+      loadProducts();
+    } catch (err) {
+      SS.toast(err.message, "error");
+    }
+  });
+}
+
+async function deleteProduct(pid, name) {
+  if (!confirm(`Delete "${name}" and its sales history from SQLite?`)) return;
+  try {
+    const res = await SS.api(`/api/products/${pid}`, { method: "DELETE" });
+    SS.toast(res.message, "warning");
+    loadProducts();
+  } catch (err) {
+    SS.toast(err.message, "error");
+  }
+}
+
+document.getElementById("addProductBtn").addEventListener("click", () => openProductForm(null));
+document.getElementById("prodSearch").addEventListener("input", loadProducts);
+document.getElementById("prodCatFilter").addEventListener("change", loadProducts);
+document.getElementById("prodStatusFilter").addEventListener("change", loadProducts);
+document.addEventListener("DOMContentLoaded", loadProducts);
+</script>
+{% endblock %}

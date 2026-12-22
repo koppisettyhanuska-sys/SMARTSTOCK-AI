@@ -1,0 +1,309 @@
+{% extends "base.html" %}
+{% block title %}AI Optimizer &amp; Simulation — SMARTSTOCK AI{% endblock %}
+{% block heading %}<span data-i18n="opt_heading">Multi-Constraint Optimization &amp; What-If Simulation</span>{% endblock %}
+{% block subheading %}<span data-i18n="opt_sub">Budget, warehouse capacity, supplier lead time, MOQ, expiry caps &amp; MAE/RMSE evaluation</span>{% endblock %}
+
+{% block content %}
+<div class="card mb-20">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title" data-i18n="opt_controls">What-If Scenario &amp; Constraint Controls</h3>
+      <p class="card-sub">Tune constraints and click <strong>Run Simulation</strong> (or pick a quick preset) to re-solve instantly.</p>
+    </div>
+    <div class="preset-row">
+      <button type="button" class="btn btn-sm" onclick="applyPreset(350000, 12, 1.0)" data-i18n="opt_tight">Tight Budget</button>
+      <button type="button" class="btn btn-sm" onclick="applyPreset(750000, 18, 1.0)" data-i18n="opt_balanced">Balanced</button>
+      <button type="button" class="btn btn-sm btn-soft" onclick="applyPreset(1500000, 28, 1.4)" data-i18n="opt_surge">Festive Surge (+40%)</button>
+    </div>
+  </div>
+
+  <div class="form-grid-3">
+    <div class="field">
+      <label for="optBudget"><span data-i18n="opt_budget_limit">Budget Limit (₹)</span> <span id="optBudgetVal" class="text-blue fw-700">₹7,50,000</span></label>
+      <input id="optBudget" type="range" min="150000" max="2500000" step="25000" value="750000" />
+    </div>
+    <div class="field">
+      <label for="optCap"><span data-i18n="opt_wh_cap">Warehouse Capacity (m³)</span> <span id="optCapVal" class="text-blue fw-700">18.0 m³</span></label>
+      <input id="optCap" type="range" min="4" max="40" step="0.5" value="18" />
+    </div>
+    <div class="field">
+      <label for="optMult"><span data-i18n="opt_demand_scen">Demand Scenario</span> <span id="optMultVal" class="text-blue fw-700">1.00× (0%)</span></label>
+      <input id="optMult" type="range" min="0.6" max="1.8" step="0.1" value="1.0" />
+    </div>
+    <div class="field">
+      <label for="optHorizon" data-i18n="opt_plan_horizon">Planning Horizon</label>
+      <select id="optHorizon" class="select">
+        <option value="14">14 Days</option>
+        <option value="30" selected>30 Days</option>
+        <option value="45">45 Days</option>
+        <option value="60">60 Days</option>
+      </select>
+    </div>
+    <div class="field" style="justify-content:center; gap:8px;">
+      <label style="display:flex; gap:8px; align-items:center; cursor:pointer;"><input id="optMoq" type="checkbox" checked /> <span data-i18n="opt_enforce_moq">Enforce Supplier MOQ</span></label>
+      <label style="display:flex; gap:8px; align-items:center; cursor:pointer;"><input id="optExp" type="checkbox" checked /> <span data-i18n="opt_enforce_exp">Enforce Expiry / Shelf-Life Cap</span></label>
+    </div>
+    <div class="field" style="flex-direction:row; align-items:flex-end; gap:8px;">
+      <button type="button" id="runOptBtn" class="btn btn-primary" data-i18n="opt_run">Run Simulation</button>
+      <button type="button" id="applyPlanBtn" class="btn btn-success" data-i18n="opt_apply">Apply Plan to Stock</button>
+    </div>
+  </div>
+</div>
+
+<section class="kpi-grid mb-20">
+  <div class="kpi-card">
+    <div class="kpi-label">Allocated PO Spend</div>
+    <div class="kpi-value" id="opSpend">--</div>
+    <div class="kpi-meta" id="opSpendMeta">Budget utilization</div>
+    <div class="progress-track mt-12"><div id="opBudBar" class="progress-fill blue" style="width:0%"></div></div>
+  </div>
+  <div class="kpi-card purple">
+    <div class="kpi-label">Warehouse Used (After PO)</div>
+    <div class="kpi-value" id="opSpace">--</div>
+    <div class="kpi-meta" id="opSpaceMeta">Capacity limit</div>
+    <div class="progress-track mt-12"><div id="opWhBar" class="progress-fill purple" style="width:0%"></div></div>
+  </div>
+  <div class="kpi-card emerald">
+    <div class="kpi-label">Fill Rate Improvement</div>
+    <div class="kpi-value" id="opFill">--</div>
+    <div class="kpi-meta" id="opProfit">Margin protected: --</div>
+  </div>
+  <div class="kpi-card amber">
+    <div class="kpi-label">Binding Caps Triggered</div>
+    <div class="kpi-value" id="opCaps">--</div>
+    <div class="kpi-meta" id="opCapsMeta">Budget / Space / Expiry</div>
+  </div>
+  <div class="kpi-card navy">
+    <div class="kpi-label">AI Model MAE / RMSE</div>
+    <div class="kpi-value" id="evMaeRmse">--</div>
+    <div class="kpi-meta" id="evAcc">14-day walk-forward backtest</div>
+  </div>
+  <div class="kpi-card">
+    <div class="kpi-label">Units Recommended</div>
+    <div class="kpi-value" id="opUnits">--</div>
+    <div class="kpi-meta" id="opSkus">Across -- SKUs</div>
+  </div>
+</section>
+
+<div class="action-box">
+  <h3>Actionable AI Recommendations</h3>
+  <ul id="optActions"><li>Loading recommendations…</li></ul>
+</div>
+
+<section class="grid-2 mb-20">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">Unconstrained Need vs Optimized Order (Units)</h3>
+        <p class="card-sub">Shows where budget, warehouse, MOQ, or expiry caps trimmed orders</p>
+      </div>
+    </div>
+    <div class="chart-box"><canvas id="optCompareChart"></canvas></div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title">AI Evaluation: Actual vs Predicted (14-Day Backtest)</h3>
+        <p class="card-sub">Leak-free walk-forward check producing MAE &amp; RMSE metrics</p>
+      </div>
+    </div>
+    <div class="chart-box"><canvas id="evalChart"></canvas></div>
+  </div>
+</section>
+
+<div class="card mb-20">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">Optimized Replenishment Allocation Plan</h3>
+      <p class="card-sub">Sorted by AI priority score (urgency × demand velocity × margin)</p>
+    </div>
+    <div class="toolbar-group">
+      <a href="/api/export/excel" class="btn btn-sm btn-soft">Download Excel</a>
+      <a href="/api/export/pdf" class="btn btn-sm btn-soft">Download PDF</a>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Product</th>
+          <th class="num">On Hand</th>
+          <th class="num">Demand</th>
+          <th class="num">MOQ / Lead</th>
+          <th>Expiry</th>
+          <th class="num">Unconst.</th>
+          <th class="num">Optimized</th>
+          <th class="num">Est. Cost</th>
+          <th>Decision</th>
+        </tr>
+      </thead>
+      <tbody id="optTableBody"><tr><td colspan="9" class="text-muted">Running solver…</td></tr></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title">Per-SKU AI Prediction Accuracy (MAE &amp; RMSE)</h3>
+      <p class="card-sub">Algorithm: Weighted Moving Average + Linear Trend (Baseline AI)</p>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr><th>SKU / Product</th><th>Category</th><th class="num">Avg Actual/d</th><th class="num">MAE (units)</th><th class="num">RMSE (units)</th><th class="num">WMAPE (%)</th><th class="num">Accuracy</th></tr>
+      </thead>
+      <tbody id="evalTableBody"><tr><td colspan="7" class="text-muted">Loading backtest metrics…</td></tr></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let lastOptItems = [];
+
+function syncLabels() {
+  const b = Number(document.getElementById("optBudget").value);
+  const c = Number(document.getElementById("optCap").value);
+  const m = Number(document.getElementById("optMult").value);
+  document.getElementById("optBudgetVal").textContent = SS.money(b);
+  document.getElementById("optCapVal").textContent = `${c.toFixed(1)} m³`;
+  const pct = Math.round((m - 1) * 100);
+  document.getElementById("optMultVal").textContent = `${m.toFixed(2)}× (${pct >= 0 ? "+" : ""}${pct}%)`;
+}
+
+function applyPreset(budget, cap, mult) {
+  document.getElementById("optBudget").value = budget;
+  document.getElementById("optCap").value = cap;
+  document.getElementById("optMult").value = mult;
+  syncLabels();
+  runOptimization();
+}
+
+async function runOptimization(saveDefaults = false) {
+  syncLabels();
+  const payload = {
+    budget: Number(document.getElementById("optBudget").value),
+    warehouse_capacity_m3: Number(document.getElementById("optCap").value),
+    demand_multiplier: Number(document.getElementById("optMult").value),
+    horizon_days: Number(document.getElementById("optHorizon").value),
+    enforce_moq: document.getElementById("optMoq").checked,
+    enforce_expiry: document.getElementById("optExp").checked,
+    save_defaults: saveDefaults,
+  };
+  try {
+    const res = await SS.api("/api/optimize", { method: "POST", body: JSON.stringify(payload) });
+    lastOptItems = res.items;
+    const s = res.summary;
+
+    document.getElementById("opSpend").textContent = SS.moneyCompact(s.total_allocated_cost);
+    document.getElementById("opSpendMeta").textContent = `${s.budget_util_pct}% of ${SS.moneyCompact(res.constraints.budget)} cap`;
+    document.getElementById("opBudBar").style.width = `${Math.min(100, s.budget_util_pct)}%`;
+
+    document.getElementById("opSpace").textContent = `${s.final_wh_used_m3.toFixed(1)} m³`;
+    document.getElementById("opSpaceMeta").textContent = `${s.wh_util_pct}% of ${res.constraints.warehouse_capacity_m3} m³ cap`;
+    document.getElementById("opWhBar").style.width = `${Math.min(100, s.wh_util_pct)}%`;
+
+    document.getElementById("opFill").textContent = `${s.fill_rate_before_pct}% → ${s.fill_rate_after_pct}%`;
+    document.getElementById("opProfit").textContent = `Margin protected: ${SS.moneyCompact(s.profit_protected)}`;
+
+    const totalCaps = s.capped_budget_count + s.capped_space_count + s.capped_expiry_count;
+    document.getElementById("opCaps").textContent = totalCaps;
+    document.getElementById("opCapsMeta").textContent = `B:${s.capped_budget_count} · S:${s.capped_space_count} · E:${s.capped_expiry_count}`;
+
+    document.getElementById("opUnits").textContent = SS.num(s.total_recommended_units);
+    document.getElementById("opSkus").textContent = `Across ${s.skus_to_order} SKUs`;
+
+    document.getElementById("optActions").innerHTML = res.actions.map((a) => `<li>${SS.esc(a)}</li>`).join("");
+
+    const top10 = res.items.slice(0, 10);
+    SS.drawChart("optCompareChart", {
+      type: "bar",
+      data: {
+        labels: top10.map((x) => x.sku),
+        datasets: [
+          { label: "Unconstrained Qty", data: top10.map((x) => x.unconstrained_qty), backgroundColor: "#cbd5e1", borderRadius: 4 },
+          { label: "Optimized Qty", data: top10.map((x) => x.recommended_qty), backgroundColor: "#2563eb", borderRadius: 4 },
+        ],
+      },
+    });
+
+    document.getElementById("optTableBody").innerHTML = res.items.map((it) => `
+      <tr>
+        <td><div class="prod-cell"><strong>${SS.esc(it.name)} <span class="${it.is_demo ? "demo-tag" : "real-tag"}">${it.is_demo ? "DEMO" : "REAL"}</span></strong><span>${SS.esc(it.sku)} · ${SS.esc(it.supplier)}</span></div></td>
+        <td class="num">${it.current_stock}</td>
+        <td class="num">${it.predicted_demand}</td>
+        <td class="num">${it.moq}u / ${it.lead_time_days}d</td>
+        <td>${it.days_to_expiry !== null ? `<span class="badge ${it.days_to_expiry <= 14 ? "badge-red" : "badge-green"}">${it.days_to_expiry}d left</span>` : `<span class="text-muted">Long</span>`}</td>
+        <td class="num text-muted">${it.unconstrained_qty}</td>
+        <td class="num fw-700 text-blue">${it.recommended_qty}</td>
+        <td class="num">${SS.money(it.order_cost)}</td>
+        <td><span class="badge ${it.reason.includes("Capped") ? "badge-amber" : it.reason === "Optimal Target" ? "badge-green" : "badge-blue"}">${SS.esc(it.reason)}</span></td>
+      </tr>
+    `).join("");
+  } catch (err) {
+    SS.toast(err.message, "error");
+  }
+}
+
+async function loadEvaluation() {
+  try {
+    const ev = await SS.api("/api/evaluation?test_days=14");
+    document.getElementById("evMaeRmse").textContent = `${ev.overall.mae} / ${ev.overall.rmse}`;
+    document.getElementById("evAcc").textContent = `Accuracy: ${ev.overall.accuracy_pct}% (WMAPE ${ev.overall.wmape}%)`;
+
+    SS.drawChart("evalChart", {
+      type: "line",
+      data: {
+        labels: ev.series.labels,
+        datasets: [
+          { label: "Actual Daily Units", data: ev.series.actual, borderColor: "#0f1e3a", backgroundColor: "rgba(15,30,58,0.08)", fill: true, tension: 0.3, borderWidth: 2.2 },
+          { label: "AI Predicted Units", data: ev.series.predicted, borderColor: "#6d28d9", borderDash: [5, 5], tension: 0.3, borderWidth: 2.2 },
+        ],
+      },
+    });
+
+    document.getElementById("evalTableBody").innerHTML = ev.per_product.map((r) => `
+      <tr>
+        <td><div class="prod-cell"><strong>${SS.esc(r.name)}</strong><span>${SS.esc(r.sku)}</span></div></td>
+        <td>${SS.esc(r.category)}</td>
+        <td class="num">${r.avg_actual}</td>
+        <td class="num fw-600">${r.mae}</td>
+        <td class="num fw-600">${r.rmse}</td>
+        <td class="num">${r.wmape}%</td>
+        <td class="num fw-700 text-emerald">${r.accuracy_pct}%</td>
+      </tr>
+    `).join("");
+  } catch (err) {
+    SS.toast(err.message, "error");
+  }
+}
+
+async function applyPlan() {
+  const orders = lastOptItems.filter((x) => x.recommended_qty > 0).map((x) => ({ product_id: x.product_id, quantity: x.recommended_qty }));
+  if (orders.length === 0) return SS.toast("No replenishment orders to apply.", "warning");
+  if (!confirm(`Apply this optimization plan and add stock to ${orders.length} products in SQLite?`)) return;
+  try {
+    const res = await SS.api("/api/optimize/apply", { method: "POST", body: JSON.stringify({ items: orders }) });
+    SS.toast(res.message, "success");
+    runOptimization(false);
+    const alertRes = await SS.api("/api/alerts");
+    SS.setAlertBadge(alertRes.count);
+  } catch (err) {
+    SS.toast(err.message, "error");
+  }
+}
+
+["optBudget", "optCap", "optMult"].forEach((id) => document.getElementById(id).addEventListener("input", syncLabels));
+document.getElementById("runOptBtn").addEventListener("click", () => runOptimization(true));
+document.getElementById("applyPlanBtn").addEventListener("click", applyPlan);
+
+document.addEventListener("DOMContentLoaded", () => {
+  runOptimization(false);
+  loadEvaluation();
+});
+</script>
+{% endblock %}

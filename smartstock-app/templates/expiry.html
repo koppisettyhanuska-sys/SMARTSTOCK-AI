@@ -1,0 +1,235 @@
+{% extends "base.html" %}
+{% block title %}Expiry Intelligence — SMARTSTOCK AI{% endblock %}
+{% block heading %}<span data-i18n="exp_heading">AI Expiry Prediction &amp; Smart Reminders</span>{% endblock %}
+{% block subheading %}<span data-i18n="exp_sub">Expiry risk scoring, sell-through predictions &amp; deduplicated reminder history</span>{% endblock %}
+
+{% block content %}
+<div class="ai-note" data-i18n="sec_exp_note">
+  Honesty Rule: Actual expiry dates are always preserved. Products with ≥10 sales days and manufacturing dates use the AI Sell-Through &amp; Risk Model; items with insufficient history are clearly labeled as Rule-Based Estimate (Actual Expiry Date). Fake expiry dates are never generated.
+</div>
+
+<section class="kpi-grid mb-20">
+  <div class="kpi-card amber">
+    <div class="kpi-label" data-i18n="kpi_expiring_soon">Expiring Soon (≤30d)</div>
+    <div class="kpi-value" id="exSoon">--</div>
+    <div class="kpi-meta">Within 30 days</div>
+  </div>
+  <div class="kpi-card rose">
+    <div class="kpi-label" data-i18n="kpi_expired_products">Already Expired</div>
+    <div class="kpi-value" id="exExpired">--</div>
+    <div class="kpi-meta">Immediate removal</div>
+  </div>
+  <div class="kpi-card rose">
+    <div class="kpi-label" data-i18n="kpi_high_risk">High-Risk Products</div>
+    <div class="kpi-value" id="exHigh">--</div>
+    <div class="kpi-meta">Urgent clearance needed</div>
+  </div>
+  <div class="kpi-card amber">
+    <div class="kpi-label" data-i18n="kpi_medium_risk">Medium-Risk Products</div>
+    <div class="kpi-value" id="exMed">--</div>
+    <div class="kpi-meta">Monitor closely</div>
+  </div>
+  <div class="kpi-card emerald">
+    <div class="kpi-label" data-i18n="kpi_low_risk">Low-Risk Products</div>
+    <div class="kpi-value" id="exLow">--</div>
+    <div class="kpi-meta">Safe / non-perishable</div>
+  </div>
+  <div class="kpi-card purple">
+    <div class="kpi-label" data-i18n="kpi_stock_at_risk">Units at Expiry Risk</div>
+    <div class="kpi-value" id="exUnitsRisk">--</div>
+    <div class="kpi-meta" id="exValRisk">Value: --</div>
+  </div>
+</section>
+
+<section class="grid-7-5 mb-20">
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title" data-i18n="sec_exp_reminders">Smart Expiry Reminders (Deduplicated)</h3>
+        <p class="card-sub">30d · 15d · 7d · 1d · Expired (SQLite UNIQUE guard)</p>
+      </div>
+      <div class="toolbar-group">
+        <select id="remPeriodFilter" class="select">
+          <option value="" data-i18n="opt_all_periods">All Periods</option>
+          <option value="expired" data-i18n="period_expired">Expired</option>
+          <option value="1d" data-i18n="period_1d">1 Day Left</option>
+          <option value="7d" data-i18n="period_7d">7 Days Left</option>
+          <option value="15d" data-i18n="period_15d">15 Days Left</option>
+          <option value="30d" data-i18n="period_30d">30 Days Left</option>
+        </select>
+        <button id="markAllExpReadBtn" class="btn btn-sm btn-soft" data-i18n="btn_mark_all_read">Mark All Read</button>
+      </div>
+    </div>
+    <div id="expRemindersList" class="alert-list">
+      <div class="text-muted">Loading reminders…</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header">
+      <div>
+        <h3 class="card-title" data-i18n="sec_exp_risk_chart">Expiry Risk Distribution</h3>
+        <p class="card-sub">High · Medium · Low Risk SKUs</p>
+      </div>
+    </div>
+    <div class="chart-box sm"><canvas id="expiryRiskChart"></canvas></div>
+  </div>
+</section>
+
+<div class="card">
+  <div class="toolbar">
+    <h3 class="card-title" data-i18n="sec_exp_table">Product Expiry Risk Analysis</h3>
+    <div class="toolbar-group">
+      <select id="expRiskFilter" class="select">
+        <option value="" data-i18n="opt_all_risks">All Risk Levels</option>
+        <option value="High Risk" data-i18n="risk_high">High Risk</option>
+        <option value="Medium Risk" data-i18n="risk_medium">Medium Risk</option>
+        <option value="Low Risk" data-i18n="risk_low">Low Risk</option>
+      </select>
+      <a href="/products" class="btn btn-sm btn-primary" data-i18n="btn_manage">Manage</a>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th data-i18n="th_product">Product</th>
+          <th data-i18n="th_mfg_date">Mfg Date</th>
+          <th data-i18n="th_purch_date">Purchase Date</th>
+          <th data-i18n="th_actual_exp">Actual Expiry</th>
+          <th data-i18n="th_pred_exp">Predicted Expiry</th>
+          <th class="num" data-i18n="th_days_left">Days Left</th>
+          <th class="num" data-i18n="th_qty">Quantity</th>
+          <th class="num" data-i18n="th_at_risk">Stock at Risk</th>
+          <th data-i18n="th_risk">Risk Level</th>
+          <th data-i18n="th_method">Prediction Method</th>
+        </tr>
+      </thead>
+      <tbody id="expTableBody">
+        <tr><td colspan="10" class="text-muted">Analyzing expiry risks…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let cachedExpiry = { items: [], reminders: [] };
+
+function riskBadge(level) {
+  if (level === "High Risk") return `<span class="badge badge-red">${SS.esc(I18N.t("risk_high"))}</span>`;
+  if (level === "Medium Risk") return `<span class="badge badge-amber">${SS.esc(I18N.t("risk_medium"))}</span>`;
+  return `<span class="badge badge-green">${SS.esc(I18N.t("risk_low"))}</span>`;
+}
+
+function periodLabel(p) {
+  const map = { expired: "period_expired", "1d": "period_1d", "7d": "period_7d", "15d": "period_15d", "30d": "period_30d" };
+  return I18N.t(map[p] || p, p);
+}
+
+function renderExpiryViews() {
+  const riskFilter = document.getElementById("expRiskFilter").value;
+  const periodFilter = document.getElementById("remPeriodFilter").value;
+
+  const items = cachedExpiry.items.filter((it) => !riskFilter || it.risk_level === riskFilter);
+  const tbody = document.getElementById("expTableBody");
+  tbody.innerHTML = items.map((it) => `
+    <tr>
+      <td>
+        <div class="prod-cell">
+          <strong>${SS.esc(it.name)} <span class="${it.is_demo ? "demo-tag" : "real-tag"}">${it.is_demo ? "DEMO" : "REAL"}</span></strong>
+          <span>${SS.esc(it.sku)} · ${SS.esc(it.category)}</span>
+        </div>
+      </td>
+      <td class="mono">${SS.esc(it.manufacturing_date || "—")}</td>
+      <td class="mono">${SS.esc(it.purchase_date || "—")}</td>
+      <td class="mono fw-600">${SS.esc(it.actual_expiry_date || I18N.t("no_expiry"))}</td>
+      <td class="mono fw-600 ${it.is_ai_model ? "text-blue" : "text-muted"}">${SS.esc(it.predicted_expiry_date || "—")}</td>
+      <td class="num fw-700 ${it.days_remaining !== null && it.days_remaining <= 7 ? "text-rose" : it.days_remaining !== null && it.days_remaining <= 30 ? "text-amber" : ""}">${it.days_remaining !== null ? `${it.days_remaining}d` : "—"}</td>
+      <td class="num">${SS.num(it.quantity)}</td>
+      <td class="num fw-700 ${it.stock_at_risk > 0 ? "text-rose" : "text-emerald"}">${SS.num(it.stock_at_risk)}</td>
+      <td>${riskBadge(it.risk_level)}</td>
+      <td>
+        <div class="prod-cell">
+          <span class="badge ${it.is_ai_model ? "badge-purple" : "badge-blue"}">${SS.esc(it.method_label)}</span>
+          <span style="max-width:220px; white-space:normal;">${SS.esc(it.confidence_note)}</span>
+        </div>
+      </td>
+    </tr>
+  `).join("");
+
+  const rems = cachedExpiry.reminders.filter((r) => !periodFilter || r.reminder_period === periodFilter);
+  const remBox = document.getElementById("expRemindersList");
+  if (rems.length === 0) {
+    remBox.innerHTML = `<div class="text-muted">${SS.esc(I18N.t("no_reminders"))}</div>`;
+  } else {
+    remBox.innerHTML = rems.map((r) => `
+      <div class="alert-item ${r.level}" style="${r.is_read ? "opacity:0.65" : ""}">
+        <div class="alert-item-msg">
+          <span class="badge ${r.level === "critical" ? "badge-red" : r.level === "warning" ? "badge-amber" : "badge-blue"}" style="margin-right:6px;">${SS.esc(periodLabel(r.reminder_period))}</span>
+          ${SS.esc(r.message)}
+        </div>
+        ${r.is_read
+          ? `<span class="badge badge-green">${SS.esc(I18N.t("msg_read"))}</span>`
+          : `<button class="btn btn-sm btn-soft" onclick="markReminderRead(${r.id})">${SS.esc(I18N.t("btn_mark_read"))}</button>`}
+      </div>
+    `).join("");
+  }
+}
+
+async function loadExpiry() {
+  try {
+    const data = await SS.api("/api/expiry");
+    cachedExpiry = data;
+    const s = data.summary;
+    document.getElementById("exSoon").textContent = SS.num(s.expiring_soon);
+    document.getElementById("exExpired").textContent = SS.num(s.expired);
+    document.getElementById("exHigh").textContent = SS.num(s.high_risk);
+    document.getElementById("exMed").textContent = SS.num(s.medium_risk);
+    document.getElementById("exLow").textContent = SS.num(s.low_risk);
+    document.getElementById("exUnitsRisk").textContent = SS.num(s.total_stock_at_risk);
+    document.getElementById("exValRisk").textContent = `Value: ${SS.moneyCompact(s.total_value_at_risk)}`;
+
+    const expBadge = document.getElementById("sidebarExpiryBadge");
+    if (expBadge) {
+      expBadge.textContent = data.unread_reminders;
+      expBadge.style.display = data.unread_reminders > 0 ? "inline-block" : "none";
+    }
+
+    SS.drawChart("expiryRiskChart", {
+      type: "doughnut",
+      data: {
+        labels: [I18N.t("risk_high"), I18N.t("risk_medium"), I18N.t("risk_low")],
+        datasets: [{
+          data: [s.high_risk, s.medium_risk, s.low_risk],
+          backgroundColor: ["#dc2626", "#d97706", "#059669"],
+          borderColor: "#fff",
+          borderWidth: 2,
+        }],
+      },
+      options: { cutout: "64%", plugins: { legend: { position: "bottom" } } },
+    });
+
+    renderExpiryViews();
+  } catch (err) {
+    SS.toast(err.message, "error");
+  }
+}
+
+async function markReminderRead(rid) {
+  await SS.api(`/api/expiry/reminders/${rid}/read`, { method: "POST" });
+  loadExpiry();
+}
+
+document.getElementById("markAllExpReadBtn").addEventListener("click", async () => {
+  await SS.api("/api/expiry/reminders/read-all", { method: "POST" });
+  SS.toast("All expiry reminders marked read.", "success");
+  loadExpiry();
+});
+document.getElementById("expRiskFilter").addEventListener("change", renderExpiryViews);
+document.getElementById("remPeriodFilter").addEventListener("change", renderExpiryViews);
+document.addEventListener("smartstock:langchange", renderExpiryViews);
+document.addEventListener("DOMContentLoaded", loadExpiry);
+</script>
+{% endblock %}

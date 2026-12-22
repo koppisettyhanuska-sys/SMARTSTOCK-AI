@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Predictive Inventory Intelligence</title>
+
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: Arial, sans-serif;
+}
+
+body {
+    background: #f3f6fc;
+    color: #1e293b;
+}
+
+header {
+    background: #142b4a;
+    color: white;
+    padding: 22px 35px;
+}
+
+header h1 {
+    font-size: 25px;
+}
+
+header p {
+    margin-top: 8px;
+    color: #cbd5e1;
+}
+
+.container {
+    padding: 30px;
+}
+
+.cards {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 18px;
+    margin-bottom: 30px;
+}
+
+.card {
+    background: white;
+    padding: 22px;
+    border-radius: 12px;
+    box-shadow: 0 3px 12px #0000000d;
+}
+
+.card h3 {
+    font-size: 14px;
+    color: #64748b;
+}
+
+.card h2 {
+    margin-top: 15px;
+    color: #2563eb;
+    font-size: 27px;
+}
+
+.section {
+    background: white;
+    padding: 25px;
+    border-radius: 12px;
+    margin-bottom: 25px;
+}
+
+.section h2 {
+    margin-bottom: 20px;
+}
+
+.form {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 18px;
+}
+
+label {
+    display: block;
+    margin-bottom: 8px;
+    font-weight: bold;
+}
+
+input {
+    width: 100%;
+    padding: 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+}
+
+button {
+    background: #2563eb;
+    color: white;
+    padding: 13px 22px;
+    border: none;
+    border-radius: 7px;
+    cursor: pointer;
+    margin-top: 20px;
+}
+
+button:hover {
+    background: #1d4ed8;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+}
+
+th, td {
+    padding: 15px;
+    text-align: left;
+    border-bottom: 1px solid #e2e8f0;
+}
+
+th {
+    background: #eff6ff;
+}
+
+.status {
+    color: #dc2626;
+    font-weight: bold;
+}
+
+#result {
+    margin-top: 20px;
+    padding: 15px;
+    background: #eff6ff;
+    border-radius: 8px;
+    display: none;
+}
+
+@media(max-width: 800px) {
+    .cards, .form {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+@media(max-width: 500px) {
+    .cards, .form {
+        grid-template-columns: 1fr;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <h1>📦 Predictive Inventory Intelligence</h1>
+    <p>AI-Powered Demand Forecasting & Inventory Optimization</p>
+</header>
+
+<div class="container">
+
+    <div class="cards">
+        <div class="card">
+            <h3>Total Products</h3>
+            <h2>250</h2>
+        </div>
+
+        <div class="card">
+            <h3>Low Stock Products</h3>
+            <h2>18</h2>
+        </div>
+
+        <div class="card">
+            <h3>Predicted Demand</h3>
+            <h2>1,250</h2>
+        </div>
+
+        <div class="card">
+            <h3>Reorder Required</h3>
+            <h2>12</h2>
+        </div>
+    </div>
+
+    <div class="section">
+        <h2>🔍 Inventory Demand Prediction</h2>
+
+        <div class="form">
+
+            <div>
+                <label>Product Name</label>
+                <input id="product" placeholder="Enter product name">
+            </div>
+
+            <div>
+                <label>Current Stock</label>
+                <input id="stock" type="number" placeholder="Enter stock">
+            </div>
+
+            <div>
+                <label>Average Daily Sales</label>
+                <input id="sales" type="number" placeholder="Enter sales">
+            </div>
+
+            <div>
+                <label>Supplier Lead Time (Days)</label>
+                <input id="lead" type="number" placeholder="Enter days">
+            </div>
+
+            <div>
+                <label>Storage Capacity</label>
+                <input id="capacity" type="number" placeholder="Enter capacity">
+            </div>
+
+            <div>
+                <label>Available Budget (₹)</label>
+                <input id="budget" type="number" placeholder="Enter budget">
+            </div>
+
+        </div>
+
+        <button onclick="predict()">Predict Inventory</button>
+
+        <div id="result"></div>
+    </div>
+
+    <div class="section">
+        <h2>📊 Inventory Overview</h2>
+
+        <table>
+            <tr>
+                <th>Product</th>
+                <th>Stock</th>
+                <th>Status</th>
+            </tr>
+
+            <tr>
+                <td>Laptop</td>
+                <td>15</td>
+                <td class="status">Low Stock</td>
+            </tr>
+
+            <tr>
+                <td>Mouse</td>
+                <td>120</td>
+                <td>Available</td>
+            </tr>
+
+            <tr>
+                <td>Keyboard</td>
+                <td>20</td>
+                <td class="status">Low Stock</td>
+            </tr>
+        </table>
+    </div>
+
+</div>
+
+<script>
+function predict() {
+
+    let product = document.getElementById("product").value;
+    let stock = Number(document.getElementById("stock").value);
+    let sales = Number(document.getElementById("sales").value);
+    let lead = Number(document.getElementById("lead").value);
+    let capacity = Number(document.getElementById("capacity").value);
+    let budget = Number(document.getElementById("budget").value);
+
+    if (!product || stock < 0 || sales <= 0 ||
+        lead <= 0 || capacity <= 0 || budget <= 0 ||
+        !Number.isFinite(stock + sales + lead + capacity + budget)) {
+        alert("Please enter valid details in all fields.");
+        return;
+    }
+
+    let demand = sales * 30;
+    let required = Math.max(0, Math.ceil(sales * lead - stock));
+    let reorder = Math.min(required, capacity - stock);
+    let result = document.getElementById("result");
+
+    result.style.display = "block";
+
+    result.innerHTML = `
+        <h3>Inventory Prediction Result</h3>
+        <p>Product: ${product.replace(/[&<>"']/g, "")}</p>
+        <p>Predicted 30-Day Demand: ${demand} units</p>
+        <p>Recommended Reorder: ${Math.max(0, reorder)} units</p>
+        <p>Inventory Status: ${stock < sales * lead ? "Reorder Required" : "Stock Available"}</p>
+        <p>Note: This is a basic frontend estimate.
+        Budget, supplier pricing and advanced AI forecasting
+        will be integrated with the backend.</p>
+    `;
+}
+</script>
+
+</body>
+</html>

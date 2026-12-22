@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+{% block title %}Sales — SMARTSTOCK AI{% endblock %}
+{% block heading %}<span data-i18n="sales_heading">Sales Management</span>{% endblock %}
+{% block subheading %}<span data-i18n="sales_sub">Record sales, automatically deduct stock &amp; track transaction history</span>{% endblock %}
+
+{% block content %}
+<section class="kpi-grid mb-20">
+  <div class="kpi-card"><div class="kpi-label">Total Transactions</div><div class="kpi-value" id="salTx">--</div><div class="kpi-meta">Logged in SQLite</div></div>
+  <div class="kpi-card emerald"><div class="kpi-label">Total Units Sold</div><div class="kpi-value" id="salUnits">--</div><div class="kpi-meta">All-time volume</div></div>
+  <div class="kpi-card purple"><div class="kpi-label">Total Sales Revenue</div><div class="kpi-value" id="salRev">--</div><div class="kpi-meta">Cumulative sales value</div></div>
+</section>
+
+<div class="card mb-20">
+  <div class="card-header">
+    <div>
+      <h3 class="card-title" data-i18n="sec_record_sale">Record New Sale</h3>
+      <p class="card-sub">Stock quantity is validated and updated atomically inside SQLite.</p>
+    </div>
+  </div>
+  <form id="saleForm" class="form-grid-3">
+    <div class="field">
+      <label for="saleProduct">Product *</label>
+      <select id="saleProduct" class="select" required>
+        <option value="">Select product…</option>
+      </select>
+    </div>
+    <div class="field">
+      <label for="saleQty">Quantity *</label>
+      <input id="saleQty" class="input" type="number" min="1" value="1" required />
+    </div>
+    <div class="field">
+      <label for="saleDate">Sale Date *</label>
+      <input id="saleDate" class="input" type="date" required />
+    </div>
+    <div class="field full">
+      <label for="saleNote">Note (Optional)</label>
+      <input id="saleNote" class="input" placeholder="e.g. Walk-in customer, B2B order #204" />
+    </div>
+    <div class="field full">
+      <div class="sale-preview" id="salePreview">
+        <span>Select a product to preview available stock &amp; order total.</span>
+      </div>
+    </div>
+    <div class="field full" style="flex-direction:row; gap:10px;">
+      <button type="submit" class="btn btn-primary" data-i18n="btn_record_sale">Record Sale &amp; Update Stock</button>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <div class="toolbar">
+    <div class="toolbar-group">
+      <h3 class="card-title" data-i18n="sec_sales_history">Sales History</h3>
+      <select id="filterProduct" class="select"><option value="">All Products</option></select>
+      <input id="filterStart" class="input" type="date" title="From date" />
+      <input id="filterEnd" class="input" type="date" title="To date" />
+    </div>
+    <a href="/api/export/sales" class="btn btn-soft">Export Sales CSV</a>
+  </div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead>
+        <tr>
+          <th>Date</th>
+          <th>Product</th>
+          <th>Category</th>
+          <th class="num">Qty</th>
+          <th class="num">Unit Price</th>
+          <th class="num">Total</th>
+          <th>Note</th>
+          <th>Action</th>
+        </tr>
+      </thead>
+      <tbody id="salesBody">
+        <tr><td colspan="8" class="text-muted">Loading sales history…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let saleProducts = [];
+
+function updateSalePreview() {
+  const pid = Number(document.getElementById("saleProduct").value);
+  const qty = Number(document.getElementById("saleQty").value) || 0;
+  const p = saleProducts.find((x) => x.id === pid);
+  const box = document.getElementById("salePreview");
+  if (!p) {
+    box.innerHTML = `<span>Select a product to preview available stock &amp; order total.</span>`;
+    return;
+  }
+  const total = p.price * qty;
+  const ok = p.quantity >= qty;
+  box.innerHTML = `
+    <span><strong>${SS.esc(p.name)}</strong> · Available: <b>${p.quantity} units</b> · Unit Price: <b>${SS.money(p.price)}</b></span>
+    <span style="font-weight:700; color:${ok ? '#059669' : '#dc2626'}">${ok ? `Total: ${SS.money(total)}` : `Insufficient stock (${p.quantity} left)`}</span>
+  `;
+}
+
+async function loadSales() {
+  const pid = document.getElementById("filterProduct").value;
+  const start = document.getElementById("filterStart").value;
+  const end = document.getElementById("filterEnd").value;
+  const qs = new URLSearchParams({ product_id: pid, start, end }).toString();
+
+  try {
+    const data = await SS.api(`/api/sales?${qs}`);
+    saleProducts = data.products;
+    document.getElementById("salTx").textContent = SS.num(data.totals.transactions);
+    document.getElementById("salUnits").textContent = SS.num(data.totals.total_units);
+    document.getElementById("salRev").textContent = SS.moneyCompact(data.totals.total_revenue);
+
+    const sel = document.getElementById("saleProduct");
+    const prevSel = sel.value;
+    sel.innerHTML = `<option value="">Select product…</option>` +
+      saleProducts.map((p) => `<option value="${p.id}" ${String(p.id) === prevSel ? "selected" : ""}>${SS.esc(p.name)} (${p.quantity} in stock · ${SS.money(p.price)})</option>`).join("");
+
+    const fil = document.getElementById("filterProduct");
+    const prevFil = fil.value;
+    fil.innerHTML = `<option value="">All Products</option>` +
+      saleProducts.map((p) => `<option value="${p.id}" ${String(p.id) === prevFil ? "selected" : ""}>${SS.esc(p.name)}</option>`).join("");
+
+    const tbody = document.getElementById("salesBody");
+    if (data.sales.length === 0) {
+      tbody.innerHTML = `<tr><td colspan="8" class="text-muted">No sales match this filter.</td></tr>`;
+    } else {
+      tbody.innerHTML = data.sales.map((s) => `
+        <tr>
+          <td class="mono">${SS.esc(s.sale_date)}</td>
+          <td><div class="prod-cell"><strong>${SS.esc(s.name)}</strong><span>${SS.esc(s.sku)}</span></div></td>
+          <td>${SS.esc(s.category)}</td>
+          <td class="num fw-600">${SS.num(s.quantity)}</td>
+          <td class="num">${SS.money(s.unit_price)}</td>
+          <td class="num fw-700 text-emerald">${SS.money(s.total_amount)}</td>
+          <td class="text-muted">${SS.esc(s.note)}</td>
+          <td><button class="btn btn-sm btn-danger" onclick="voidSale(${s.id})">Undo</button></td>
+        </tr>
+      `).join("");
+    }
+    updateSalePreview();
+
+    const alertRes = await SS.api("/api/alerts");
+    SS.setAlertBadge(alertRes.count);
+  } catch (err) {
+    SS.toast(err.message, "error");
+  }
+}
+
+async function voidSale(sid) {
+  if (!confirm("Delete this sale and restore the sold units back to inventory?")) return;
+  try {
+    const res = await SS.api(`/api/sales/${sid}`, { method: "DELETE" });
+    SS.toast(res.message, "warning");
+    loadSales();
+  } catch (err) {
+    SS.toast(err.message, "error");
+  }
+}
+
+document.getElementById("saleForm").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const payload = {
+    product_id: Number(document.getElementById("saleProduct").value),
+    quantity: Number(document.getElementById("saleQty").value),
+    sale_date: document.getElementById("saleDate").value,
+    note: document.getElementById("saleNote").value.trim(),
+  };
+  try {
+    const res = await SS.api("/api/sales", { method: "POST", body: JSON.stringify(payload) });
+    SS.toast(res.message, res.status === "In Stock" ? "success" : "warning");
+    document.getElementById("saleQty").value = 1;
+    document.getElementById("saleNote").value = "";
+    loadSales();
+  } catch (err) {
+    SS.toast(err.message, "error");
+  }
+});
+
+document.getElementById("saleProduct").addEventListener("change", updateSalePreview);
+document.getElementById("saleQty").addEventListener("input", updateSalePreview);
+document.getElementById("filterProduct").addEventListener("change", loadSales);
+document.getElementById("filterStart").addEventListener("change", loadSales);
+document.getElementById("filterEnd").addEventListener("change", loadSales);
+
+document.addEventListener("DOMContentLoaded", () => {
+  document.getElementById("saleDate").value = new Date().toISOString().slice(0, 10);
+  loadSales();
+});
+</script>
+{% endblock %}

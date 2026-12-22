@@ -1,0 +1,43 @@
+<div class="section">
+    <h2>📁 Upload Historical Sales Dataset</h2>
+
+    <p>Upload your sales history in CSV format.</p>
+
+    <input type="file" id="salesFile" accept=".csv">
+
+    <button onclick="uploadDataset()">
+        Upload Dataset
+    </button>
+
+    <p id="uploadResult"></p>
+</div>
+
+<script>
+async function uploadDataset() {
+
+    const file = document.getElementById("salesFile").files[0];
+
+    if (!file) {
+        alert("Please select a CSV file");
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    try {
+        const response = await fetch("/upload", {
+            method: "POST",
+            body: formData
+        });
+
+        const data = await response.json();
+
+        document.getElementById("uploadResult").textContent =
+            data.message || data.error;
+
+    } catch (error) {
+        alert("Upload failed. Check backend.");
+    }
+}
+</script>

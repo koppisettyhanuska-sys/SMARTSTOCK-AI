@@ -1,0 +1,141 @@
+{% extends "base.html" %}
+{% block title %}Reports — SMARTSTOCK AI{% endblock %}
+{% block heading %}<span data-i18n="rep_heading">Reports &amp; Analytics</span>{% endblock %}
+{% block subheading %}<span data-i18n="rep_sub">Daily &amp; monthly sales reports, inventory summary, charts &amp; PDF/Excel exports</span>{% endblock %}
+
+{% block content %}
+<div class="toolbar mb-16">
+  <div class="toolbar-group">
+    <span class="badge badge-blue">Live SQLite Aggregates</span>
+  </div>
+  <div class="toolbar-group">
+    <a href="/api/export/excel" class="btn btn-success" data-i18n="sec_dl_excel">Download Excel (.xlsx)</a>
+    <a href="/api/export/pdf" class="btn btn-primary" data-i18n="sec_dl_pdf">Download PDF (.pdf)</a>
+    <a href="/api/export/inventory" class="btn btn-soft" data-i18n="btn_export_csv">Inventory CSV</a>
+    <a href="/api/export/sales" class="btn btn-soft">Sales CSV</a>
+    <button type="button" class="btn btn-navy" onclick="window.print()" data-i18n="btn_print">Print</button>
+  </div>
+</div>
+
+<section class="kpi-grid mb-20">
+  <div class="kpi-card"><div class="kpi-label">Total Orders Logged</div><div class="kpi-value" id="repTx">--</div><div class="kpi-meta">Historical sales records</div></div>
+  <div class="kpi-card emerald"><div class="kpi-label">Total Units Sold</div><div class="kpi-value" id="repUnits">--</div><div class="kpi-meta">Cumulative volume</div></div>
+  <div class="kpi-card purple"><div class="kpi-label">Total Revenue</div><div class="kpi-value" id="repRev">--</div><div class="kpi-meta">Gross sales value</div></div>
+</section>
+
+<section class="grid-2 mb-20">
+  <div class="card">
+    <div class="card-header"><h3 class="card-title" data-i18n="sec_monthly_chart">Monthly Sales Revenue</h3><p class="card-sub">Month-over-month SQLite totals</p></div>
+    <div class="chart-box"><canvas id="monthlyChart"></canvas></div>
+  </div>
+  <div class="card">
+    <div class="card-header"><h3 class="card-title" data-i18n="sec_top_prod_chart">Top Products by Revenue</h3><p class="card-sub">Cumulative best-sellers</p></div>
+    <div class="chart-box"><canvas id="topProdChart"></canvas></div>
+  </div>
+</section>
+
+<section class="grid-2 mb-20">
+  <div class="card">
+    <div class="card-header"><h3 class="card-title" data-i18n="sec_daily_report">Daily Sales Report (Last 14 Days)</h3></div>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th data-i18n="th_date">Date</th><th class="num" data-i18n="th_orders">Orders</th><th class="num" data-i18n="th_units">Units</th><th class="num" data-i18n="th_revenue">Revenue</th></tr></thead>
+        <tbody id="dailyBody"><tr><td colspan="4" class="text-muted">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-header"><h3 class="card-title" data-i18n="sec_monthly_report">Monthly Sales Report</h3></div>
+    <div class="table-wrap">
+      <table class="table">
+        <thead><tr><th data-i18n="th_month">Month</th><th class="num" data-i18n="th_orders">Orders</th><th class="num" data-i18n="th_units">Units</th><th class="num" data-i18n="th_revenue">Revenue</th></tr></thead>
+        <tbody id="monthlyBody"><tr><td colspan="4" class="text-muted">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<div class="card">
+  <div class="card-header"><h3 class="card-title" data-i18n="sec_cat_summary">Inventory Summary by Category</h3></div>
+  <div class="table-wrap">
+    <table class="table">
+      <thead><tr><th>Category</th><th class="num">SKUs</th><th class="num">Total Units</th><th class="num">Stock Value</th><th class="num">Low Stock</th><th class="num">Out of Stock</th></tr></thead>
+      <tbody id="catBody"><tr><td colspan="6" class="text-muted">Loading…</td></tr></tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function loadReports() {
+  try {
+    const data = await SS.api("/api/reports");
+    document.getElementById("repTx").textContent = SS.num(data.overall.transactions);
+    document.getElementById("repUnits").textContent = SS.num(data.overall.units);
+    document.getElementById("repRev").textContent = SS.moneyCompact(data.overall.revenue);
+
+    SS.drawChart("monthlyChart", {
+      type: "bar",
+      data: {
+        labels: data.monthly.map((m) => m.month),
+        datasets: [{
+          label: "Monthly Revenue (₹)",
+          data: data.monthly.map((m) => m.revenue),
+          backgroundColor: "#2563eb",
+          borderRadius: 6,
+        }],
+      },
+    });
+
+    SS.drawChart("topProdChart", {
+      type: "bar",
+      data: {
+        labels: data.top_products.map((p) => p.name.split(" ").slice(0, 2).join(" ")),
+        datasets: [{
+          label: "Revenue (₹)",
+          data: data.top_products.map((p) => p.revenue),
+          backgroundColor: "#6d28d9",
+          borderRadius: 6,
+        }],
+      },
+      options: { indexAxis: "y" },
+    });
+
+    document.getElementById("dailyBody").innerHTML = data.daily.map((d) => `
+      <tr>
+        <td class="mono">${SS.esc(d.sale_date)}</td>
+        <td class="num">${SS.num(d.transactions)}</td>
+        <td class="num">${SS.num(d.units)}</td>
+        <td class="num fw-700 text-emerald">${SS.money(d.revenue)}</td>
+      </tr>
+    `).join("") || `<tr><td colspan="4" class="text-muted">No sales in last 14 days.</td></tr>`;
+
+    document.getElementById("monthlyBody").innerHTML = data.monthly.map((m) => `
+      <tr>
+        <td class="mono fw-600">${SS.esc(m.month)}</td>
+        <td class="num">${SS.num(m.transactions)}</td>
+        <td class="num">${SS.num(m.units)}</td>
+        <td class="num fw-700 text-blue">${SS.money(m.revenue)}</td>
+      </tr>
+    `).join("") || `<tr><td colspan="4" class="text-muted">No monthly sales recorded.</td></tr>`;
+
+    document.getElementById("catBody").innerHTML = data.category_summary.map((c) => `
+      <tr>
+        <td class="fw-600">${SS.esc(c.category)}</td>
+        <td class="num">${SS.num(c.sku_count)}</td>
+        <td class="num">${SS.num(c.total_units)}</td>
+        <td class="num fw-700">${SS.money(c.total_value)}</td>
+        <td class="num text-amber fw-600">${SS.num(c.low_stock)}</td>
+        <td class="num text-rose fw-600">${SS.num(c.out_of_stock)}</td>
+      </tr>
+    `).join("");
+  } catch (err) {
+    SS.toast(err.message, "error");
+  }
+}
+
+document.addEventListener("DOMContentLoaded", loadReports);
+</script>
+{% endblock %}

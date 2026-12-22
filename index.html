@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Predictive Inventory Intelligence</title>
+
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+    font-family: "Segoe UI", Arial, sans-serif;
+}
+
+body {
+    background: #f3f6fc;
+    color: #1e293b;
+}
+
+header {
+    background: #142b4a;
+    color: #fff;
+    padding: 22px 35px;
+}
+
+header h1 {
+    font-size: 25px;
+}
+
+header p {
+    margin-top: 6px;
+    color: #cbd5e1;
+    font-size: 14px;
+}
+
+.container {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 28px 24px;
+}
+
+.cards {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 18px;
+    margin-bottom: 26px;
+}
+
+.card {
+    background: #fff;
+    padding: 22px;
+    border-radius: 12px;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.05);
+}
+
+.card h3 {
+    font-size: 13px;
+    color: #64748b;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+}
+
+.card h2 {
+    margin-top: 12px;
+    color: #2563eb;
+    font-size: 28px;
+}
+
+.section {
+    background: #fff;
+    padding: 24px;
+    border-radius: 12px;
+    margin-bottom: 24px;
+    box-shadow: 0 3px 12px rgba(0, 0, 0, 0.05);
+}
+
+.section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 18px;
+}
+
+.section h2 {
+    font-size: 19px;
+    color: #0f172a;
+}
+
+.section-sub {
+    color: #64748b;
+    font-size: 13px;
+    margin-top: 4px;
+}
+
+.form {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 16px;
+}
+
+label {
+    display: block;
+    margin-bottom: 6px;
+    font-weight: 600;
+    font-size: 13px;
+    color: #334155;
+}
+
+input, select {
+    width: 100%;
+    padding: 11px 12px;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    font-size: 14px;
+    background: #fff;
+}
+
+.checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 26px;
+    font-size: 14px;
+    font-weight: 600;
+    color: #334155;
+}
+
+.checkbox-row input {
+    width: 17px;
+    height: 17px;
+    cursor: pointer;
+}
+
+.btn-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-top: 18px;
+}
+
+button, .btn-link {
+    background: #2563eb;
+    color: #fff;
+    padding: 11px 20px;
+    border: none;
+    border-radius: 7px;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 600;
+    text-decoration: none;
+    display: inline-block;
+}
+
+button:hover, .btn-link:hover {
+    background: #1d4ed8;
+}
+
+.btn-secondary {
+    background: #e2e8f0;
+    color: #0f172a;
+}
+
+.btn-secondary:hover {
+    background: #cbd5e1;
+}
+
+.table-wrap {
+    overflow-x: auto;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+}
+
+th, td {
+    padding: 12px 14px;
+    text-align: left;
+    border-bottom: 1px solid #e2e8f0;
+    white-space: nowrap;
+}
+
+th {
+    background: #eff6ff;
+    color: #1e3a8a;
+    font-size: 13px;
+}
+
+.badge-low {
+    color: #dc2626;
+    background: #fee2e2;
+    padding: 4px 9px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.badge-ok {
+    color: #15803d;
+    background: #dcfce7;
+    padding: 4px 9px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.badge-high {
+    color: #b45309;
+    background: #fef3c7;
+    padding: 4px 9px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+#result {
+    margin-top: 20px;
+    padding: 18px;
+    background: #eff6ff;
+    border-left: 4px solid #2563eb;
+    border-radius: 8px;
+    display: none;
+    line-height: 1.7;
+}
+
+#result.error {
+    background: #fef2f2;
+    border-left-color: #dc2626;
+    color: #991b1b;
+}
+
+#uploadResult {
+    margin-top: 12px;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+@media (max-width: 900px) {
+    .cards, .form {
+        grid-template-columns: 1fr 1fr;
+    }
+}
+
+@media (max-width: 560px) {
+    .cards, .form {
+        grid-template-columns: 1fr;
+    }
+}
+</style>
+</head>
+
+<body>
+
+<header>
+    <h1>Predictive Inventory Intelligence</h1>
+    <p>AI-Powered Demand Forecasting &amp; Multi-Constraint Inventory Optimization</p>
+</header>
+
+<div class="container">
+
+    <div class="cards">
+        <div class="card">
+            <h3>Total Products</h3>
+            <h2 id="kpiProducts">--</h2>
+        </div>
+        <div class="card">
+            <h3>Low Stock Products</h3>
+            <h2 id="kpiLowStock">--</h2>
+        </div>
+        <div class="card">
+            <h3>Predicted 30d Demand</h3>
+            <h2 id="kpiDemand">--</h2>
+        </div>
+        <div class="card">
+            <h3>Reorder Required</h3>
+            <h2 id="kpiReorder">--</h2>
+        </div>
+    </div>
+
+    <div class="section">
+        <div class="section-head">
+            <div>
+                <h2>Inventory Demand Prediction &amp; Optimizer</h2>
+                <p class="section-sub">Uses trained Random Forest ML for Laptop, Mouse, Keyboard, Monitor, Phone (and baseline fallback for custom items).</p>
+            </div>
+        </div>
+
+        <div class="form">
+            <div>
+                <label for="product">Product Name</label>
+                <input id="product" list="productOptions" value="Laptop" placeholder="Enter product name" />
+                <datalist id="productOptions">
+                    <option value="Laptop"></option>
+                    <option value="Mouse"></option>
+                    <option value="Keyboard"></option>
+                    <option value="Monitor"></option>
+                    <option value="Phone"></option>
+                </datalist>
+            </div>
+
+            <div>
+                <label for="stock">Current Stock (units)</label>
+                <input id="stock" type="number" min="0" value="15" placeholder="Enter stock" />
+            </div>
+
+            <div>
+                <label for="sales">Average Daily Sales (units/day)</label>
+                <input id="sales" type="number" min="0.1" step="0.1" value="14" placeholder="Enter daily sales" />
+            </div>
+
+            <div>
+                <label for="lead">Supplier Lead Time (days)</label>
+                <input id="lead" type="number" min="0" value="7" placeholder="Enter lead time" />
+            </div>
+
+            <div>
+                <label for="capacity">Storage Capacity (units)</label>
+                <input id="capacity" type="number" min="0" value="500" placeholder="Enter capacity" />
+            </div>
+
+            <div>
+                <label for="budget">Available Budget (₹)</label>
+                <input id="budget" type="number" min="0" value="2500000" placeholder="Enter budget" />
+            </div>
+
+            <div>
+                <label for="unit_cost">Unit Cost (₹)</label>
+                <input id="unit_cost" type="number" min="1" value="42000" placeholder="Auto-filled per product" />
+            </div>
+
+            <div class="checkbox-row">
+                <input id="promotion" type="checkbox" />
+                <label for="promotion" style="margin:0; cursor:pointer;">Promotion Campaign Active</label>
+            </div>
+        </div>
+
+        <div class="btn-row">
+            <button type="button" onclick="predict()">Predict &amp; Optimize</button>
+        </div>
+
+        <div id="result"></div>
+    </div>
+
+    <div class="section">
+        <div class="section-head">
+            <div>
+                <h2>Inventory Overview</h2>
+                <p class="section-sub" id="overviewSource">Loading product summary…</p>
+            </div>
+        </div>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Product</th>
+                        <th>Current Stock</th>
+                        <th>Avg Daily Sales</th>
+                        <th>Predicted 30d Demand</th>
+                        <th>Lead Time</th>
+                        <th>Unit Cost (₹)</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody id="overviewBody">
+                    <tr><td colspan="7">Loading overview…</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </div>
+
+    <div class="section">
+        <div class="section-head">
+            <div>
+                <h2>Upload Historical Sales Dataset</h2>
+                <p class="section-sub">CSV format required: <strong>date, product, sales</strong></p>
+            </div>
+            <a class="btn-link btn-secondary" href="/sample-csv">Download Sample CSV</a>
+        </div>
+
+        <input type="file" id="salesFile" accept=".csv" style="max-width:360px;" />
+        <div class="btn-row">
+            <button type="button" onclick="uploadDataset()">Upload Dataset</button>
+            <button type="button" class="btn-secondary" onclick="loadSeasonality()">Analyze Seasonality</button>
+        </div>
+        <p id="uploadResult"></p>
+
+        <div class="table-wrap" style="margin-top:16px; display:none;" id="seasonalityWrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Product</th>
+                        <th>Month</th>
+                        <th>Average Sales</th>
+                        <th>Product Avg</th>
+                        <th>Demand Season</th>
+                    </tr>
+                </thead>
+                <tbody id="seasonalityBody"></tbody>
+            </table>
+        </div>
+    </div>
+
+</div>
+
+<script>
+let unitCostsMap = {
+    Laptop: 42000,
+    Mouse: 450,
+    Keyboard: 1200,
+    Monitor: 11500,
+    Phone: 18000
+};
+
+function esc(val) {
+    return String(val ?? "").replace(/[&<>"']/g, ch => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+    }[ch]));
+}
+
+function fmt(num) {
+    return Number(num || 0).toLocaleString("en-IN");
+}
+
+document.getElementById("product").addEventListener("change", () => {
+    const name = document.getElementById("product").value.trim();
+    if (unitCostsMap[name]) {
+        document.getElementById("unit_cost").value = unitCostsMap[name];
+    }
+});
+
+async function loadOverview() {
+    try {
+        const resp = await fetch("/overview");
+        const data = await resp.json();
+        if (!resp.ok || !data.kpis) return;
+
+        if (data.unit_costs) unitCostsMap = data.unit_costs;
+        document.getElementById("kpiProducts").textContent = fmt(data.kpis.total_products);
+        document.getElementById("kpiLowStock").textContent = fmt(data.kpis.low_stock);
+        document.getElementById("kpiDemand").textContent = fmt(data.kpis.predicted_demand);
+        document.getElementById("kpiReorder").textContent = fmt(data.kpis.reorder_required);
+        document.getElementById("overviewSource").textContent = `Source: ${data.source}`;
+
+        const tbody = document.getElementById("overviewBody");
+        tbody.innerHTML = data.products.map(p => {
+            const cls = p.status === "Reorder Required" ? "badge-low" : "badge-ok";
+            return `
+                <tr>
+                    <td><strong>${esc(p.product)}</strong></td>
+                    <td>${fmt(p.stock)}</td>
+                    <td>${p.avg_daily_sales}</td>
+                    <td>${fmt(p.predicted_30d)}</td>
+                    <td>${p.lead_time} days</td>
+                    <td>₹${fmt(p.unit_cost)}</td>
+                    <td><span class="${cls}">${esc(p.status)}</span></td>
+                </tr>
+            `;
+        }).join("");
+    } catch (err) {
+        document.getElementById("overviewSource").textContent = "Could not load overview from backend.";
+    }
+}
+
+async function predict() {
+    const payload = {
+        product: document.getElementById("product").value.trim(),
+        stock: Number(document.getElementById("stock").value),
+        sales: Number(document.getElementById("sales").value),
+        lead: Number(document.getElementById("lead").value),
+        capacity: Number(document.getElementById("capacity").value),
+        budget: Number(document.getElementById("budget").value),
+        unit_cost: Number(document.getElementById("unit_cost").value),
+        promotion: document.getElementById("promotion").checked
+    };
+
+    const resultBox = document.getElementById("result");
+    resultBox.style.display = "block";
+    resultBox.classList.remove("error");
+
+    try {
+        const resp = await fetch("/predict", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload)
+        });
+        const data = await resp.json();
+
+        if (!resp.ok) {
+            resultBox.classList.add("error");
+            resultBox.textContent = data.error || "Prediction failed.";
+            return;
+        }
+
+        const badge = data.status === "Reorder Required"
+            ? `<span class="badge-low">${esc(data.status)}</span>`
+            : `<span class="badge-ok">${esc(data.status)}</span>`;
+
+        resultBox.innerHTML = `
+            <h3 style="margin-bottom:8px;">Optimization Result — ${esc(data.product)} ${badge}</h3>
+            <p><strong>Model Used:</strong> ${esc(data.model_used)}</p>
+            <p><strong>Predicted 30-Day Demand:</strong> ${fmt(data.demand)} units (Lead-time demand: ${fmt(data.lead_demand)} u · Safety Stock: ${fmt(data.safety_stock)} u)</p>
+            <p><strong>Unconstrained Requirement:</strong> ${fmt(data.required_unconstrained)} u · <strong>Storage Cap:</strong> ${fmt(data.available_capacity)} u · <strong>Budget Cap:</strong> ${fmt(data.budget_max_units)} u</p>
+            <p><strong>Recommended Reorder:</strong> <span style="color:#1d4ed8; font-weight:700;">${fmt(data.reorder)} units</span> (Est. Cost: ₹${fmt(data.estimated_cost)} @ ₹${fmt(data.unit_cost)}/unit)</p>
+            <p><strong>Constraint Decision:</strong> ${esc(data.constraint_note)}</p>
+        `;
+    } catch (err) {
+        resultBox.classList.add("error");
+        resultBox.textContent = "Request failed. Make sure `python app.py` is running.";
+    }
+}
+
+async function uploadDataset() {
+    const file = document.getElementById("salesFile").files[0];
+    const out = document.getElementById("uploadResult");
+    if (!file) {
+        out.style.color = "#dc2626";
+        out.textContent = "Please select a CSV file first.";
+        return;
+    }
+
+    const formData = new FormData();
+    formData.append("file", file);
+
+    try {
+        const resp = await fetch("/upload", { method: "POST", body: formData });
+        const data = await resp.json();
+        if (!resp.ok) {
+            out.style.color = "#dc2626";
+            out.textContent = data.error || "Upload failed.";
+            return;
+        }
+        out.style.color = "#15803d";
+        out.textContent = `${data.message} (${fmt(data.total_records)} records across ${data.products} products)`;
+        loadOverview();
+        loadSeasonality();
+    } catch (err) {
+        out.style.color = "#dc2626";
+        out.textContent = "Upload failed. Check that Flask is running.";
+    }
+}
+
+async function loadSeasonality() {
+    const wrap = document.getElementById("seasonalityWrap");
+    const tbody = document.getElementById("seasonalityBody");
+    const out = document.getElementById("uploadResult");
+    try {
+        const resp = await fetch("/seasonality");
+        const data = await resp.json();
+        if (!resp.ok) {
+            out.style.color = "#dc2626";
+            out.textContent = data.error || "Could not load seasonality.";
+            return;
+        }
+
+        wrap.style.display = "block";
+        tbody.innerHTML = data.seasonality.map(r => {
+            const cls = r.season === "High Demand" ? "badge-high"
+                      : r.season === "Low Demand" ? "badge-low" : "badge-ok";
+            return `
+                <tr>
+                    <td><strong>${esc(r.product)}</strong></td>
+                    <td>${esc(r.month_name)} (${r.month})</td>
+                    <td>${r.average_sales}</td>
+                    <td>${r.product_avg}</td>
+                    <td><span class="${cls}">${esc(r.season)}</span></td>
+                </tr>
+            `;
+        }).join("");
+    } catch (err) {
+        out.style.color = "#dc2626";
+        out.textContent = "Failed to fetch seasonality data.";
+    }
+}
+
+document.addEventListener("DOMContentLoaded", loadOverview);
+</script>
+
+</body>
+</html>
