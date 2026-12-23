@@ -8,7 +8,7 @@ from typing import Any, Dict, List, Tuple
 import pandas as pd
 
 BASE_DIR = Path(__file__).resolve().parent
-UPLOAD_FOLDER = path("/tmp/smartstock_uploads")
+UPLOAD_FOLDER = Path("/tmp/smartstock_uploads")
 UPLOAD_CSV_PATH = UPLOAD_FOLDER / "sales_history.csv"
 
 UPLOAD_FOLDER.mkdir(parents=True, exist_ok=True)
